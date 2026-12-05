@@ -3,4 +3,4 @@ Allow: /
 Disallow: /app.html
 Disallow: /api/
 
-Sitemap: https://your-domain.com/sitemap.xml
+Sitemap: https://contextia.up.railway.app/sitemap.xml
