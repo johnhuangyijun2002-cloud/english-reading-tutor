@@ -2131,7 +2131,8 @@ body {
   font-size: 13px;
   font-weight: 500;
   color: var(--text);
-  background: var(--accent-tint);
+  /* 强调色是半透明的，下面垫一层不透明底色，不然正文滚上来会透过去叠字 */
+  background: linear-gradient(var(--accent-tint), var(--accent-tint)), var(--bg);
   border-bottom: 1px solid var(--glass-border);
 }
 
@@ -2444,7 +2445,7 @@ html:lang(ko) body {
   transition: font-size 0.15s var(--ease);
 }
 
-.text-para:last-child {
+.paperPage:last-child > .text-para:last-child {
   margin-bottom: 0;
 }
 
@@ -2514,6 +2515,162 @@ body.showGloss .known-word rt::before {
   border-bottom: 2px dashed var(--accent);
   padding-bottom: 1px;
   cursor: pointer;
+}
+
+/* ---------- 论文版式(Aa 面板里的开关) ----------
+   灰底上一张张白纸、衬线字体、居中标题、首段当摘要、宽屏双栏、底部页码，界面彩色降成灰色。
+   "Abstract"/"1 Introduction"/页码都是 CSS 画的，不在正文文字里，划词、复制、朗读不受影响。 */
+.paperPage {
+  display: contents;
+}
+
+.articlePaperDate {
+  display: none;
+}
+
+body.paperStyle {
+  --accent: #48484a;
+  --accent-hover: #3a3a3c;
+  --accent-tint: rgba(0, 0, 0, 0.06);
+}
+
+@media (prefers-color-scheme: dark) {
+  body.paperStyle {
+    --accent: #8e8e93;
+    --accent-hover: #7c7c80;
+    --accent-tint: rgba(255, 255, 255, 0.1);
+  }
+}
+
+body.paperStyle #viewerContent {
+  padding: 24px 20px;
+}
+
+/* 纸永远是白的，深色模式下也一样，所以把文字相关的颜色在这里重新定成浅色模式的值 */
+body.paperStyle .text-doc {
+  --surface: #ffffff;
+  --text: #111111;
+  --text-secondary: #555555;
+  --border: rgba(0, 0, 0, 0.25);
+  --accent: #48484a;
+  --accent-tint: rgba(0, 0, 0, 0.08);
+  color-scheme: light;
+  max-width: 900px;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+  counter-reset: paper-page;
+  font-family: "Times New Roman", Times, "Songti SC", SimSun, AppleMyungjo, Batang, serif;
+}
+
+body.paperStyle .paperPage {
+  display: block;
+  columns: 320px 2;
+  column-gap: 28px;
+  margin-bottom: 18px;
+  padding: 56px 60px 28px;
+  background: var(--surface);
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+  counter-increment: paper-page;
+}
+
+body.paperStyle .paperPage::after {
+  content: counter(paper-page);
+  display: block;
+  column-span: all;
+  padding-top: 24px;
+  font-size: 12px;
+  text-align: center;
+  color: var(--text-secondary);
+}
+
+body.paperStyle .articleHeader {
+  column-span: all;
+  margin-bottom: 18px;
+  padding-bottom: 0;
+  border-bottom: none;
+  text-align: center;
+}
+
+body.paperStyle .articleTitle {
+  font-size: 24px;
+  letter-spacing: 0;
+}
+
+body.paperStyle .articleMeta {
+  justify-content: center;
+  gap: 4px 12px;
+  font-size: 12.5px;
+}
+
+body.paperStyle .articlePaperDate {
+  display: inline;
+}
+
+body.paperStyle .text-para {
+  margin: 0;
+  font-size: calc(var(--reader-font-size) - 2px);
+  line-height: 1.45;
+  letter-spacing: 0;
+  text-align: justify;
+  text-indent: 1.4em;
+  hyphens: auto;
+  -webkit-hyphens: auto;
+}
+
+body.paperStyle.showGloss .text-para {
+  line-height: 1.9;
+}
+
+body.paperStyle .paperAbstract {
+  column-span: all;
+  margin: 0 5% 20px;
+  text-indent: 0;
+}
+
+body.paperStyle .paperAbstract::before {
+  content: "Abstract. ";
+  font-weight: 700;
+}
+
+body.paperStyle .paperIntro {
+  text-indent: 0;
+}
+
+body.paperStyle .paperIntro::before {
+  content: "1\2003Introduction";
+  display: block;
+  margin-bottom: 6px;
+  font-size: 1.1em;
+  font-weight: 700;
+  line-height: 1.4;
+  text-align: left;
+}
+
+body.paperStyle .known-word {
+  border-bottom: 1px dotted #777777;
+}
+
+body.paperStyle.showGloss .known-word {
+  border-bottom: none;
+}
+
+body.paperStyle.showGloss .known-word ruby {
+  text-decoration-style: dotted;
+  text-decoration-color: #777777;
+  text-decoration-thickness: 1px;
+}
+
+@media (max-width: 860px) {
+  body.paperStyle #viewerContent {
+    padding: 12px 8px;
+  }
+
+  body.paperStyle .paperPage {
+    padding: 28px 22px 18px;
+  }
 }
 
 /* ---------- 已存生词的释义弹层(点击文章里的高亮词触发) ---------- */

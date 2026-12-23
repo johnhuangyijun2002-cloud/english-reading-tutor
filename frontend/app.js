@@ -1119,6 +1119,12 @@ function loadDocument(doc) {
   }
 }
 
+// "论文版式"把正文切成一张张纸。双栏如果整篇只分一次，读完左栏得一路滚回顶部，所以按字数分页，
+// 每页大约一屏高。没开论文版式时 .paperPage 是 display:contents，对普通排版没有影响。
+const PAPER_PAGE_CHARS = 2200;
+const PAPER_PAGE_CHARS_CJK = 1100;
+const PAPER_ABSTRACT_MAX_CHARS = 900;
+
 function renderTextDocument(content, title, sourceUrl, preserveScroll = false) {
   stopReadAloud(); // 重渲染会整个换掉 DOM，旧的句子元素引用会失效，先把播放状态清掉
   const savedScrollTop = preserveScroll ? viewer.scrollTop : 0;
@@ -1126,8 +1132,20 @@ function renderTextDocument(content, title, sourceUrl, preserveScroll = false) {
   viewerContent.innerHTML = "";
   const container = document.createElement("div");
   container.className = "text-doc";
-  container.appendChild(buildArticleHeader(content, title, sourceUrl));
+  container.lang = currentDocLearningLanguage; // 论文版式两端对齐时，浏览器按这个语言断词
   const paragraphs = content.split(/\n+/).map((p) => p.trim()).filter(Boolean);
+  const pageChars = ["zh", "ja", "ko"].includes(currentDocLearningLanguage) ? PAPER_PAGE_CHARS_CJK : PAPER_PAGE_CHARS;
+  const hasAbstract = paragraphs.length >= 3 && paragraphs[0].length <= PAPER_ABSTRACT_MAX_CHARS;
+  let page = null;
+  let pageLength = 0;
+  const startPage = () => {
+    page = document.createElement("div");
+    page.className = "paperPage";
+    pageLength = 0;
+    container.appendChild(page);
+  };
+  startPage();
+  page.appendChild(buildArticleHeader(content, title, sourceUrl));
   let sentenceIdx = 0;
   paragraphs.forEach((trimmed, index) => {
     const el = document.createElement("p");
@@ -1143,7 +1161,11 @@ function renderTextDocument(content, title, sourceUrl, preserveScroll = false) {
         return span;
       })
       .join(" ");
-    container.appendChild(el);
+    if (hasAbstract && index === 0) el.classList.add("paperAbstract");
+    if (hasAbstract && index === 1) el.classList.add("paperIntro");
+    if (pageLength > 0 && pageLength + trimmed.length > pageChars) startPage();
+    page.appendChild(el);
+    pageLength += trimmed.length;
   });
   viewerContent.appendChild(container);
   if (preserveScroll) {
@@ -1306,6 +1328,15 @@ function buildArticleHeader(content, title, sourceUrl) {
     : (content.match(/\p{Script=Latin}+(?:['’]\p{Script=Latin}+)?/gu) || []).length;
   const minutes = Math.max(1, Math.round(count / (isCharCounted ? 400 : 150)));
 
+  // 只在论文版式里显示，相当于论文首页的日期
+  const importedAt = formatDocDate(currentDocUploadedAt);
+  if (importedAt) {
+    const statDate = document.createElement("span");
+    statDate.className = "articleStat articlePaperDate";
+    statDate.textContent = `${t("print.importedOn")} ${importedAt}`;
+    meta.appendChild(statDate);
+  }
+
   const statLang = document.createElement("span");
   statLang.className = "articleStat";
   statLang.textContent = t(`languages.${currentDocLearningLanguage}`) || currentDocLearningLanguage;
@@ -1414,7 +1445,7 @@ viewer.addEventListener("scroll", updateReadingProgress);
 // ---------- 字号 / 版式 / 字体设置 ----------
 
 const READER_SETTINGS_KEY = "readerSettings";
-const READER_SETTINGS_DEFAULTS = { fontSize: "17", maxWidth: "700", fontFamily: "sans", wordGloss: "on" };
+const READER_SETTINGS_DEFAULTS = { fontSize: "17", maxWidth: "700", fontFamily: "sans", wordGloss: "on", paperStyle: "off" };
 const FONT_FAMILY_VALUES = {
   sans: `-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", "PingFang SC", "Microsoft YaHei", sans-serif`,
   serif: `"New York", Georgia, "Songti SC", serif`,
@@ -1434,6 +1465,7 @@ function applyReaderSettings(settings) {
   document.documentElement.style.setProperty("--reader-max-width", settings.maxWidth + "px");
   document.documentElement.style.setProperty("--reader-font-family", FONT_FAMILY_VALUES[settings.fontFamily]);
   document.body.classList.toggle("showGloss", settings.wordGloss !== "off");
+  document.body.classList.toggle("paperStyle", settings.paperStyle === "on");
 
   readerSettingsPanel.querySelectorAll(".settingsOptions:not(.immersionToggle)").forEach((group) => {
     const key = group.dataset.setting;
