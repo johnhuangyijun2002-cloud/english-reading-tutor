@@ -323,6 +323,14 @@
       "culture": "Culture"
     }
   },
+  "paper": {
+    "library": "My Library",
+    "thumbnails": "Thumbnails",
+    "prevPage": "Previous page",
+    "nextPage": "Next page",
+    "zoomOut": "Zoom out",
+    "zoomIn": "Zoom in"
+  },
   "article": {
     "editTitle": "Edit title",
     "titleEmpty": "The title can't be empty",

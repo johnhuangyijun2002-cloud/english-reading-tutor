@@ -323,6 +323,14 @@
       "culture": "문화"
     }
   },
+  "paper": {
+    "library": "내 라이브러리",
+    "thumbnails": "페이지 미리보기",
+    "prevPage": "이전 페이지",
+    "nextPage": "다음 페이지",
+    "zoomOut": "축소",
+    "zoomIn": "확대"
+  },
   "article": {
     "editTitle": "제목 수정",
     "titleEmpty": "제목을 입력해 주세요",

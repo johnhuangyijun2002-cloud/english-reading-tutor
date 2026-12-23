@@ -354,6 +354,9 @@ const ICON_PATHS = {
   link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" /><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />',
   "user-round": '<circle cx="12" cy="8" r="5" /><path d="M20 21a8 8 0 0 0-16 0" />',
   shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />',
+  "panel-left": '<rect width="18" height="18" x="3" y="3" rx="2" /><path d="M9 3v18" />',
+  minus: '<path d="M5 12h14" />',
+  plus: '<path d="M5 12h14" /><path d="M12 5v14" />',
   "chevron-right": '<path d="m9 18 6-6-6-6" />',
   "chevron-left": '<path d="m15 18-6-6 6-6" />',
   "external-link": '<path d="M15 3h6v6" /><path d="M10 14 21 3" /><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />',
@@ -387,7 +390,6 @@ function t(key, vars) {
 
 function applyI18n() {
   document.documentElement.lang = currentUiLanguage;
-  document.title = t("app.title");
   document.querySelectorAll("[data-i18n]").forEach((el) => {
     el.textContent = t(el.dataset.i18n);
   });
@@ -400,6 +402,7 @@ function applyI18n() {
   populateLearningLanguageOptions();
   populateLearningLanguageOptionsFor("settingsLearningLanguageSelect");
   populateRecommendLevelOptions();
+  refreshPaperChrome(); // 页面标题也在这里面设
 }
 
 async function loadI18n(lang) {
@@ -1196,6 +1199,7 @@ function renderTextDocument(content, title, sourceUrl, preserveScroll = false) {
   } else {
     resetReadingProgress();
   }
+  refreshPaperChrome();
 }
 
 // 阅读界面顶部贴着滚动条的来源提示条——跟文章头部里那行来源链接是两回事：那行会随内容
@@ -1468,6 +1472,118 @@ function updateReadingProgress() {
 
 viewer.addEventListener("scroll", updateReadingProgress);
 
+// ---------- 论文版式的"文献阅读器"外观(桌面端) ----------
+// 标签页、工具栏、页面缩略图都是真能用的：翻页、缩放(改字号)、朗读、小测、打印、打开文章管理。
+// 只在论文版式 + 宽屏下显示(见 style.css 的 .paperChrome)，手机上只有正文换样子。
+
+const PAPER_FAVICON =
+  "data:image/svg+xml," +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#fff" stroke="#6b6b6b" stroke-width="1.6"><path d="M6 2h8l5 5v15H6z"/><path d="M14 2v5h5M9 12h7M9 15h7M9 18h5" fill="none"/></svg>'
+  );
+const faviconLinks = [...document.querySelectorAll('link[rel="icon"]')].map((link) => ({ link, href: link.href }));
+
+function paperPages() {
+  return [...viewerContent.querySelectorAll(".paperPage")];
+}
+
+function currentPaperPageIndex() {
+  const line = viewer.getBoundingClientRect().top + viewer.clientHeight / 3;
+  const pages = paperPages();
+  let index = 0;
+  pages.forEach((page, i) => {
+    if (page.getBoundingClientRect().top <= line) index = i;
+  });
+  return index;
+}
+
+function goToPaperPage(index) {
+  const page = paperPages()[index];
+  if (page) page.scrollIntoView({ block: "start", behavior: "smooth" });
+}
+
+function updatePaperPosition() {
+  if (!document.body.classList.contains("paperStyle")) return;
+  const index = currentPaperPageIndex();
+  const label = document.getElementById("paperPageLabel");
+  if (label) label.textContent = `${index + 1} / ${paperPages().length}`;
+  document.querySelectorAll("#paperThumbs button").forEach((btn, i) => btn.classList.toggle("active", i === index));
+}
+
+function stepReaderFontSize(delta) {
+  const buttons = [...readerSettingsPanel.querySelectorAll('[data-setting="fontSize"] button')];
+  const next = buttons[buttons.findIndex((b) => b.dataset.value === String(readerSettings.fontSize)) + delta];
+  if (next) next.click();
+}
+
+// 换文章、开关论文版式、换界面语言、改字号之后都要重画一遍
+function refreshPaperChrome() {
+  const on = document.body.classList.contains("paperStyle");
+  const pages = currentDocId ? paperPages() : [];
+  const title = pages.length ? paperCoverTitle(currentDocId) : "";
+  document.title = on && title ? title : t("app.title");
+  faviconLinks.forEach(({ link, href }) => (link.href = on ? PAPER_FAVICON : href));
+  if (!on) return;
+
+  document.getElementById("paperTabLibrary").innerHTML = iconHTML("book-open") + escapeHtml(t("paper.library"));
+  const tabDoc = document.getElementById("paperTabDoc");
+  tabDoc.classList.toggle("hidden", !title);
+  tabDoc.innerHTML = iconHTML("file-text") + `<span>${escapeHtml(title)}</span>`;
+  document.querySelectorAll("#sideNav .navItem").forEach((item) => {
+    item.title = item.querySelector(".navLabel")?.textContent || ""; // 这个外观下导航只剩图标
+  });
+
+  const tools = document.getElementById("paperTools");
+  tools.innerHTML = "";
+  const addTool = (icon, label, onClick) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.title = label;
+    btn.setAttribute("aria-label", label);
+    btn.innerHTML = iconHTML(icon);
+    btn.addEventListener("click", onClick);
+    tools.appendChild(btn);
+  };
+  const addText = (id, text) => {
+    const span = document.createElement("span");
+    span.id = id;
+    span.textContent = text;
+    tools.appendChild(span);
+  };
+  const addDivider = () => tools.appendChild(document.createElement("i"));
+
+  const thumbs = document.getElementById("paperThumbs");
+  thumbs.innerHTML = "";
+  if (!pages.length) return;
+
+  addTool("panel-left", t("paper.thumbnails"), () => document.body.classList.toggle("paperThumbsHidden"));
+  addDivider();
+  addTool("chevron-left", t("paper.prevPage"), () => goToPaperPage(currentPaperPageIndex() - 1));
+  addText("paperPageLabel", "");
+  addTool("chevron-right", t("paper.nextPage"), () => goToPaperPage(currentPaperPageIndex() + 1));
+  addDivider();
+  addTool("minus", t("paper.zoomOut"), () => stepReaderFontSize(-1));
+  addText("paperZoomLabel", `${Math.round((readerSettings.fontSize / READER_SETTINGS_DEFAULTS.fontSize) * 100)}%`);
+  addTool("plus", t("paper.zoomIn"), () => stepReaderFontSize(1));
+  addDivider();
+  const readAloudBtn = viewerContent.querySelector(".articleReadAloudBtn");
+  if (readAloudBtn) addTool("volume-2", t("article.readAloud"), () => readAloudBtn.click());
+  addTool("check-circle", t("article.quiz"), () => viewerContent.querySelector(".articleQuizBtn").click());
+  if (!isNativeApp()) addTool("printer", t("sidebar.print"), () => btnPrint.click());
+
+  pages.forEach((_, i) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.innerHTML = `<span class="paperThumb${i === 0 ? " paperThumb-first" : ""}"></span>${i + 1}`;
+    btn.addEventListener("click", () => goToPaperPage(i));
+    thumbs.appendChild(btn);
+  });
+  updatePaperPosition();
+}
+
+document.getElementById("paperTabLibrary").addEventListener("click", () => btnDocManager.click());
+viewer.addEventListener("scroll", updatePaperPosition);
+
 // ---------- 字号 / 版式 / 字体设置 ----------
 
 const READER_SETTINGS_KEY = "readerSettings";
@@ -1510,6 +1626,7 @@ readerSettingsPanel.querySelectorAll(".settingsOptions:not(.immersionToggle) but
     readerSettings[key] = btn.dataset.value;
     localStorage.setItem(READER_SETTINGS_KEY, JSON.stringify(readerSettings));
     applyReaderSettings(readerSettings);
+    refreshPaperChrome();
   });
 });
 
@@ -3187,6 +3304,7 @@ function showNoDocumentState() {
     </div>`;
   document.getElementById("emptyStateRecommend").addEventListener("click", () => btnRecommend.click());
   document.getElementById("emptyStateNativeNews").addEventListener("click", () => btnNativeNews.click());
+  refreshPaperChrome();
   showHistoryEmptyState(t("history.emptyNoDoc"));
   btnReaderSettings.classList.add("hidden");
   readerSettingsPanel.classList.add("hidden");

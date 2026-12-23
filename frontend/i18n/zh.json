@@ -323,6 +323,14 @@
       "culture": "文化"
     }
   },
+  "paper": {
+    "library": "我的文库",
+    "thumbnails": "页面缩略图",
+    "prevPage": "上一页",
+    "nextPage": "下一页",
+    "zoomOut": "缩小",
+    "zoomIn": "放大"
+  },
   "article": {
     "editTitle": "编辑标题",
     "titleEmpty": "标题不能为空",

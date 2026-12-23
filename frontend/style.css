@@ -2803,6 +2803,288 @@ body.paperStyle.showGloss .known-word ruby {
   }
 }
 
+/* ---------- 论文版式的"文献阅读器"外观(只在桌面端) ----------
+   第一排标签页、第二排工具栏、左边窄图标栏 + 页面缩略图、来源提示挪到底部当状态栏。 */
+.paperChrome {
+  display: none;
+}
+
+@media (min-width: 861px) {
+  body.paperStyle {
+    --pc-bar: #f2f2f2;
+    --pc-tabs: #e2e2e2;
+    --pc-line: #cfcfcf;
+    --pc-desk: #d9d9d9;
+    --pc-text: #333333;
+    --radius-lg: 8px;
+    --radius-md: 6px;
+    --radius-pill: 5px;
+  }
+
+  body.paperStyle #topbar {
+    flex-wrap: wrap;
+    gap: 0;
+    padding: 0;
+    background: var(--pc-bar);
+    border-bottom: 1px solid var(--pc-line);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    color: var(--pc-text);
+  }
+
+  body.paperStyle .topbar-brand,
+  body.paperStyle .docSelectWrap,
+  body.paperStyle #readingProgress,
+  body.paperStyle #btnUpgradePro,
+  body.paperStyle .articleStat:not(.articlePaperDate) {
+    display: none;
+  }
+
+  /* 两排顶栏 34 + 40 + 1px 边线 */
+  body.paperStyle #main {
+    height: calc(100vh - 75px);
+  }
+
+  body.paperStyle #paperTabs {
+    display: flex;
+    flex: 0 0 100%;
+    align-items: flex-end;
+    gap: 2px;
+    height: 34px;
+    padding: 0 8px;
+    background: var(--pc-tabs);
+    font-size: 12px;
+  }
+
+  #paperTabs > * {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 12px;
+    border: none;
+    border-radius: 5px 5px 0 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+  }
+
+  #paperTabLibrary {
+    cursor: pointer;
+  }
+
+  #paperTabLibrary:hover {
+    background: rgba(128, 128, 128, 0.18);
+  }
+
+  #paperTabDoc {
+    min-width: 0;
+    max-width: 340px;
+    background: var(--pc-bar);
+  }
+
+  #paperTabDoc.hidden {
+    display: none;
+  }
+
+  #paperTabDoc span {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  #paperTabs .inline-icon,
+  #paperTools .inline-icon {
+    flex-shrink: 0;
+    width: 15px;
+    height: 15px;
+    margin: 0;
+  }
+
+  body.paperStyle #paperTools {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 4px;
+    height: 40px;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+
+  #paperTools button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border: none;
+    border-radius: 5px;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+  }
+
+  #paperTools button:hover {
+    background: rgba(128, 128, 128, 0.2);
+  }
+
+  #paperTools i {
+    width: 1px;
+    height: 18px;
+    margin: 0 6px;
+    background: var(--pc-line);
+  }
+
+  #paperTools span:not(.inline-icon) {
+    min-width: 44px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+
+  body.paperStyle .topbar-actions {
+    gap: 2px;
+    height: 40px;
+    padding-right: 10px;
+  }
+
+  body.paperStyle .topbar-actions > .btn,
+  body.paperStyle .readerSettingsBtn {
+    padding: 5px 10px;
+    border: none;
+    background: transparent;
+    box-shadow: none;
+    color: inherit;
+    font-size: 12px;
+    font-weight: 400;
+  }
+
+  body.paperStyle .topbar-actions > .btn:hover,
+  body.paperStyle .readerSettingsBtn:hover {
+    background: rgba(128, 128, 128, 0.2);
+  }
+
+  body.paperStyle #sideNav {
+    width: 44px;
+    padding: 8px 5px;
+    background: var(--pc-bar);
+    border-right: 1px solid var(--pc-line);
+  }
+
+  body.paperStyle #sideNav > .navItem,
+  body.paperStyle #btnNavMore {
+    width: 100%;
+    padding: 7px 0;
+  }
+
+  body.paperStyle #sideNav > .navItem .navLabel,
+  body.paperStyle #btnNavMore .navLabel {
+    display: none;
+  }
+
+  body.paperStyle #sideNav > .navItem .navIcon svg,
+  body.paperStyle #btnNavMore .navIcon svg {
+    width: 17px;
+    height: 17px;
+  }
+
+  body.paperStyle #viewer {
+    background: var(--pc-desk);
+  }
+
+  /* 来源提示一直可见的要求不变，只是从顶部挪到底部，看起来像状态栏 */
+  body.paperStyle .quickReadSourceBanner {
+    order: 1;
+    top: auto;
+    bottom: 0;
+    padding: 4px 16px;
+    font-size: 11px;
+    font-weight: 400;
+    color: var(--pc-text);
+    background: var(--pc-bar);
+    border-top: 1px solid var(--pc-line);
+    border-bottom: none;
+  }
+
+  body.paperStyle #btnPaperSidebar {
+    background: var(--pc-bar);
+    border-left-color: var(--pc-line);
+  }
+
+  body.paperStyle #sidebar {
+    width: 320px;
+    background: var(--pc-bar);
+    border-left-color: var(--pc-line);
+  }
+}
+
+@media (min-width: 1100px) {
+  body.paperStyle:not(.paperThumbsHidden) #paperThumbs {
+    display: flex;
+    flex: 0 0 140px;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    order: 1;
+    padding: 16px 0;
+    overflow-y: auto;
+    background: var(--pc-bar);
+    border-right: 1px solid var(--pc-line);
+  }
+
+  /* #paperThumbs 写在 #sideNav 前面，用 order 排到导航右边、正文左边 */
+  body.paperStyle #viewer,
+  body.paperStyle #btnPaperSidebar,
+  body.paperStyle #sidebar {
+    order: 2;
+  }
+}
+
+#paperThumbs button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--pc-text);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+/* 缩略图是画出来的示意图：白纸 + 双栏灰线，首页上面多一块标题 */
+.paperThumb {
+  width: 84px;
+  height: 110px;
+  border: 1px solid var(--pc-line);
+  background-color: #ffffff;
+  background-image: repeating-linear-gradient(#c4c4c4 0 1.5px, transparent 1.5px 5px), repeating-linear-gradient(#c4c4c4 0 1.5px, transparent 1.5px 5px);
+  background-repeat: no-repeat;
+  background-size: 31px 88px;
+  background-position: 9px 11px, 43px 11px;
+}
+
+.paperThumb-first {
+  background-image: linear-gradient(#777777, #777777), linear-gradient(#777777, #777777), repeating-linear-gradient(#c4c4c4 0 1.5px, transparent 1.5px 5px), repeating-linear-gradient(#c4c4c4 0 1.5px, transparent 1.5px 5px);
+  background-size: 58px 3px, 36px 3px, 31px 66px, 31px 66px;
+  background-position: 12px 12px, 23px 18px, 9px 33px, 43px 33px;
+}
+
+#paperThumbs button.active .paperThumb {
+  outline: 2px solid #7a7a7a;
+  outline-offset: 2px;
+}
+
+@media (min-width: 861px) and (prefers-color-scheme: dark) {
+  body.paperStyle {
+    --pc-bar: #2b2b2b;
+    --pc-tabs: #1f1f1f;
+    --pc-line: #444444;
+    --pc-desk: #181818;
+    --pc-text: #d0d0d0;
+  }
+}
+
 /* ---------- 已存生词的释义弹层(点击文章里的高亮词触发) ---------- */
 
 #wordPopup {

@@ -16,6 +16,12 @@
 <body>
   <div id="offlineBanner" class="hidden" data-i18n="offline.banner">Offline — showing content from the last time you were online</div>
   <div id="topbar">
+    <!-- 论文版式(桌面端)的文献阅读器外观：标签页 + 工具栏，内容由 app.js 的 refreshPaperChrome() 填 -->
+    <div id="paperTabs" class="paperChrome">
+      <button type="button" id="paperTabLibrary"></button>
+      <div id="paperTabDoc"></div>
+    </div>
+    <div id="paperTools" class="paperChrome"></div>
     <div class="topbar-brand">Contextia<span id="usageBadge" class="usageBadge"></span><span id="streakBadge" class="usageBadge"></span></div>
     <div class="topbar-actions">
       <button id="btnAddArticle" class="btn btn-ghost" data-i18n="topbar.addArticle">Add Article</button>
@@ -749,6 +755,7 @@
   </div>
 
   <div id="main">
+    <div id="paperThumbs" class="paperChrome"></div>
     <nav id="sideNav">
       <button class="navItem active" id="navReader">
         <span class="navIcon" aria-hidden="true">
