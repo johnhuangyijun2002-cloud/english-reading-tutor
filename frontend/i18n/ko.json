@@ -306,6 +306,23 @@
     "ar": "아랍어",
     "th": "태국어"
   },
+  "newsSources": {
+    "title": "뉴스 출처: {names}",
+    "all": "전체",
+    "sources": "출처",
+    "topics": "주제",
+    "apply": "적용",
+    "applyHint": "적용하면 새로 추천하고 AI를 1회 사용해요.",
+    "saveFailed": "저장하지 못했어요: {message}",
+    "topic": {
+      "news": "종합",
+      "tech": "기술",
+      "business": "경제",
+      "science": "과학·환경",
+      "health": "건강",
+      "culture": "문화"
+    }
+  },
   "article": {
     "editTitle": "제목 수정",
     "titleEmpty": "제목을 입력해 주세요",

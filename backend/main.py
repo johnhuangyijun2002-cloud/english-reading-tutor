@@ -288,6 +288,8 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS ai_relay_model TEXT NOT NULL DEFAULT 
 ALTER TABLE users ADD COLUMN IF NOT EXISTS immersion_target_language TEXT NOT NULL DEFAULT 'follow';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS immersion_source_priority TEXT NOT NULL DEFAULT 'vocab';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS immersion_exclude_proper_nouns BOOLEAN NOT NULL DEFAULT TRUE;
+-- 用户勾选的新闻来源/话题，JSON：{语言: {"sources": [...], "topics": [...]}}；没有某个语言的记录 = 全选
+ALTER TABLE users ADD COLUMN IF NOT EXISTS news_prefs TEXT NOT NULL DEFAULT '{}';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS email TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS apple_id TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS apple_email TEXT;
@@ -3245,51 +3247,75 @@ async def get_immersion_plan(request: Request, req: ImmersionPlanRequest, user: 
 
 # ---------- AI 文章推荐(按学习语言匹配新闻源，拉标题 + AI 按难度/话题筛选打标签) ----------
 
-# 每种学习语言对应的推荐新闻源，按顺序尝试(第一个是首选源，后面的当兜底/补充)。
-# 除了 en 之外的这几个源地址是按各家媒体一贯的 RSS 惯例整理的，这个沙箱环境出站网络受限，
-# 没能逐一实测连通性——上线后如果发现某个源失效或改版了，把对应条目删掉/换新地址即可，
-# fetch_headlines() 已经做了"单个源抓取失败不影响其它源、也不会导致整个接口报错"的容错。
-# de/fr/ja 原本想接各家的"简易/学习者"专区(DW Deutsch Lernen、RFI Français Facile、
-# NHK NEWS EASY)，但这几个专区要么没有公开 RSS，要么用的是非标准接口，上线后确认连不通；
-# 换成了这几家媒体本身有文档、其它项目也验证过的常规新闻 RSS——内容不是专门简化过的，
-# 但 AI 推荐时本来就会按用户水平挑难度适中的文章，不是完全没有筛选。
+# 每种学习语言对应的新闻源。name 是展示给用户、也是保存勾选时用的标识；topic 是话题
+# (见 NEWS_TOPICS)，用户可以按来源和话题勾选(/api/news-sources)。同一个来源可以有多条。
+# 2026-12-23 逐一实测过都能抓到当天内容。实测不可用而去掉的：KBS World(RSS 已经没有条目)、
+# NHK(RSS 停在 2026-08)；NPR 直接 403；한겨레/경향/tagesschau 的 robots.txt 明确拒绝 AI 使用，没有加。
+# 某个源以后失效或改版，把对应条目删掉/换新地址即可，fetch_headlines() 单个源失败不影响其它源。
+# de/fr/ja 原本想接各家的"简易/学习者"专区，但要么没有公开 RSS、要么是非标准接口；现在是常规新闻，
+# AI 推荐时会按用户水平挑难度适中的文章。
+# 抓 RSS / robots.txt 时如实报自己的名字。之前写的是 "Mozilla/5.0"，Guardian 会把这种
+# 冒充浏览器的请求直接 403(2026-12-23 实测)，结果推荐里一直没有它的文章。
+HTTP_USER_AGENT = "Contextia/1.0 (+https://contextia.up.railway.app)"
+
+NEWS_TOPICS = ["news", "tech", "business", "science", "health", "culture"]
 LANGUAGE_SOURCES = {
     "en": [
-        {"name": "BBC", "url": "https://feeds.bbci.co.uk/news/rss.xml"},
-        {"name": "BBC", "url": "https://feeds.bbci.co.uk/news/technology/rss.xml"},
-        {"name": "BBC", "url": "https://feeds.bbci.co.uk/news/business/rss.xml"},
-        {"name": "BBC", "url": "https://feeds.bbci.co.uk/news/science_and_environment/rss.xml"},
-        {"name": "Guardian", "url": "https://www.theguardian.com/world/rss"},
-        {"name": "Guardian", "url": "https://www.theguardian.com/culture/rss"},
-        {"name": "Guardian", "url": "https://www.theguardian.com/science/rss"},
+        {"name": "BBC", "topic": "news", "url": "https://feeds.bbci.co.uk/news/rss.xml"},
+        {"name": "BBC", "topic": "tech", "url": "https://feeds.bbci.co.uk/news/technology/rss.xml"},
+        {"name": "BBC", "topic": "business", "url": "https://feeds.bbci.co.uk/news/business/rss.xml"},
+        {"name": "BBC", "topic": "science", "url": "https://feeds.bbci.co.uk/news/science_and_environment/rss.xml"},
+        {"name": "BBC", "topic": "health", "url": "https://feeds.bbci.co.uk/news/health/rss.xml"},
+        {"name": "BBC", "topic": "culture", "url": "https://feeds.bbci.co.uk/news/entertainment_and_arts/rss.xml"},
+        {"name": "Guardian", "topic": "news", "url": "https://www.theguardian.com/world/rss"},
+        {"name": "Guardian", "topic": "tech", "url": "https://www.theguardian.com/uk/technology/rss"},
+        {"name": "Guardian", "topic": "business", "url": "https://www.theguardian.com/uk/business/rss"},
+        {"name": "Guardian", "topic": "science", "url": "https://www.theguardian.com/science/rss"},
+        {"name": "Guardian", "topic": "health", "url": "https://www.theguardian.com/society/health/rss"},
+        {"name": "Guardian", "topic": "culture", "url": "https://www.theguardian.com/culture/rss"},
+        {"name": "The Conversation", "topic": "news", "url": "https://theconversation.com/global/articles.atom"},
+        {"name": "The Conversation", "topic": "tech", "url": "https://theconversation.com/uk/technology/articles.atom"},
+        {"name": "The Conversation", "topic": "business", "url": "https://theconversation.com/uk/business/articles.atom"},
+        {"name": "The Conversation", "topic": "science", "url": "https://theconversation.com/uk/environment/articles.atom"},
+        {"name": "The Conversation", "topic": "health", "url": "https://theconversation.com/uk/health/articles.atom"},
+        {"name": "The Conversation", "topic": "culture", "url": "https://theconversation.com/uk/arts/articles.atom"},
     ],
     "ko": [
-        {"name": "연합뉴스", "url": "https://www.yna.co.kr/rss/news.xml"},
-        {"name": "KBS뉴스", "url": "https://world.kbs.co.kr/rss/rss_news.htm?lang=k"},
+        {"name": "연합뉴스", "topic": "news", "url": "https://www.yna.co.kr/rss/news.xml"},
+        {"name": "연합뉴스", "topic": "business", "url": "https://www.yna.co.kr/rss/economy.xml"},
+        {"name": "연합뉴스", "topic": "health", "url": "https://www.yna.co.kr/rss/health.xml"},
+        {"name": "연합뉴스", "topic": "culture", "url": "https://www.yna.co.kr/rss/culture.xml"},
+        {"name": "BBC 코리아", "topic": "news", "url": "https://feeds.bbci.co.uk/korean/rss.xml"},
     ],
     "ja": [
-        {"name": "NHK", "url": "https://www3.nhk.or.jp/rss/news/cat0.xml"},
+        {"name": "BBC 日本語", "topic": "news", "url": "https://feeds.bbci.co.uk/japanese/rss.xml"},
     ],
     "fr": [
-        {"name": "RFI", "url": "https://www.rfi.fr/fr/rss"},
+        {"name": "RFI", "topic": "news", "url": "https://www.rfi.fr/fr/rss"},
+        {"name": "RFI", "topic": "business", "url": "https://www.rfi.fr/fr/%C3%A9conomie/rss"},
+        {"name": "The Conversation", "topic": "news", "url": "https://theconversation.com/fr/articles.atom"},
+        {"name": "The Conversation", "topic": "tech", "url": "https://theconversation.com/fr/technologie/articles.atom"},
     ],
     "de": [
-        {"name": "DW", "url": "https://rss.dw.com/rdf/rss-de-top"},
-        {"name": "DW", "url": "https://rss.dw.com/rdf/rss-de-all"},
+        {"name": "DW", "topic": "news", "url": "https://rss.dw.com/rdf/rss-de-top"},
+        {"name": "DW", "topic": "news", "url": "https://rss.dw.com/rdf/rss-de-all"},
+        {"name": "DW", "topic": "business", "url": "https://rss.dw.com/rdf/rss-de-eco"},
+        {"name": "DW", "topic": "science", "url": "https://rss.dw.com/rdf/rss-de-wissenschaft"},
+        {"name": "DW", "topic": "culture", "url": "https://rss.dw.com/rdf/rss-de-cul"},
     ],
     "es": [
-        {"name": "BBC Mundo", "url": "https://feeds.bbci.co.uk/mundo/rss.xml"},
+        {"name": "BBC Mundo", "topic": "news", "url": "https://feeds.bbci.co.uk/mundo/rss.xml"},
+        {"name": "The Conversation", "topic": "news", "url": "https://theconversation.com/es/articles.atom"},
     ],
     "zh": [
-        {"name": "BBC 中文", "url": "https://www.bbc.com/zhongwen/simp/index.xml"},
-        {"name": "DW 中文", "url": "https://rss.dw.com/xml/rss-chi-all"},
-        {"name": "RFI 中文", "url": "https://www.rfi.fr/cn/rss"},
-        {"name": "RFA 中文", "url": "https://www.rfa.org/mandarin/rss2.xml"},
+        {"name": "BBC 中文", "topic": "news", "url": "https://www.bbc.com/zhongwen/simp/index.xml"},
+        {"name": "DW 中文", "topic": "news", "url": "https://rss.dw.com/xml/rss-chi-all"},
+        {"name": "RFI 中文", "topic": "news", "url": "https://www.rfi.fr/cn/rss"},
+        {"name": "RFA 中文", "topic": "news", "url": "https://www.rfa.org/mandarin/rss2.xml"},
     ],
 }
-# zh 这几个源同样没能实测连通性(理由同上)；zh 目前唯一的用途是"母语新闻"接口
+# zh 目前唯一的用途是"母语新闻"接口
 # (母语=界面语言=zh 的用户)，不参与 AI 推荐(推荐是给"正在学的语言"配的，没人会选择学母语)。
-DEFAULT_RECOMMEND_LANGUAGE = "en"
 
 # 用户自己的水平设置(CEFR)，按"用户+学习语言"存在 user_language_level 表里，
 # 不再按学习语言写死一个固定描述——这几句描述是喂给 AI 内部 prompt 用的，不是用户可见文案。
@@ -3325,7 +3351,9 @@ EXCERPT_CHAR_LIMIT = 500
 # 这是专门针对"拿它的内容做总结"这件事写的，比一般的反爬条款更直接、更对号入座——真实原文摘录
 # (未改写、附来源链接)仍然保留，但 AI 总结这个功能对 BBC 系的源要停用，避免明知对方明确反对
 # 还继续做，这在版权纠纷里是比"不知情"严重得多的过错程度。
-NO_AI_SUMMARY_DOMAINS = ("bbc.co.uk", "bbc.com", "bbci.co.uk")
+# The Conversation 同样处理：robots.txt 逐个点名拒绝 AI 抓取(包括我们用的 DeepSeek)，
+# 而且文章是 CC BY-ND 协议(可以署名转载，不能改写)，所以只存原文，不做 AI 总结。
+NO_AI_SUMMARY_DOMAINS = ("bbc.co.uk", "bbc.com", "bbci.co.uk", "theconversation.com")
 
 
 # 权利人要求下架时用的屏蔽名单(逗号分隔的域名，比如 "example.com,news.example.org")：
@@ -3376,7 +3404,7 @@ async def _is_fetch_allowed(url: str) -> bool:
         robots_text = ""
         try:
             async with httpx.AsyncClient(timeout=5, follow_redirects=True) as client:
-                res = await client.get(f"{origin}/robots.txt", headers={"User-Agent": "Mozilla/5.0"})
+                res = await client.get(f"{origin}/robots.txt", headers={"User-Agent": HTTP_USER_AGENT})
             if res.status_code == 200:
                 robots_text = res.text
         except Exception:
@@ -3456,7 +3484,7 @@ def _strip_html(text: str) -> str:
     return re.sub(r"<[^>]+>", "", text or "").strip()
 
 
-async def _fetch_rss_headlines(source_name: str, feed_url: str) -> list:
+async def _fetch_rss_headlines(source_name: str, feed_url: str, limit: int) -> list:
     items = []
     try:
         # feedparser.parse(url) 自己发网络请求时不认超时参数，源站慢/连不上的话会一直
@@ -3465,9 +3493,9 @@ async def _fetch_rss_headlines(source_name: str, feed_url: str) -> list:
         # 带超时把内容抓下来，抓不到就跳过这个源，再把内容交给 feedparser 解析，
         # feedparser 就不会再发起真正的网络请求了。
         async with httpx.AsyncClient(timeout=8, follow_redirects=True) as client:
-            res = await client.get(feed_url, headers={"User-Agent": "Mozilla/5.0"})
+            res = await client.get(feed_url, headers={"User-Agent": HTTP_USER_AGENT})
         parsed = feedparser.parse(res.content)
-        for entry in parsed.entries[:8]:
+        for entry in parsed.entries[:limit]:
             title = entry.get("title", "").strip()
             url = entry.get("link", "").strip()
             if not title or not url:
@@ -3483,16 +3511,107 @@ async def _fetch_rss_headlines(source_name: str, feed_url: str) -> list:
     return items
 
 
-async def fetch_headlines(learning_language: str) -> list:
-    sources = LANGUAGE_SOURCES.get(learning_language) or LANGUAGE_SOURCES[DEFAULT_RECOMMEND_LANGUAGE]
+def _user_news_prefs(user: dict) -> dict:
+    try:
+        prefs = json.loads(user.get("news_prefs") or "{}")
+        return prefs if isinstance(prefs, dict) else {}
+    except (json.JSONDecodeError, TypeError):
+        return {}
+
+
+def _news_choices(language: str) -> tuple:
+    """这个语言可以勾选的(来源列表, 话题列表)，顺序固定。"""
+    feeds = LANGUAGE_SOURCES.get(language, [])
+    names = list(dict.fromkeys(f["name"] for f in feeds))
+    topics = [topic for topic in NEWS_TOPICS if any(f["topic"] == topic for f in feeds)]
+    return names, topics
+
+
+def _selected_news(user: dict, language: str) -> tuple:
+    """用户在这个语言下勾选的(来源, 话题)。没存过、或存的选项后来都被我们删掉了，就当全选。"""
+    names, topics = _news_choices(language)
+    pref = _user_news_prefs(user).get(language) or {}
+    chosen_names = [n for n in names if n in (pref.get("sources") or [])]
+    chosen_topics = [topic for topic in topics if topic in (pref.get("topics") or [])]
+    return chosen_names or names, chosen_topics or topics
+
+
+def select_feeds(user: dict, language: str) -> list:
+    names, topics = _selected_news(user, language)
+    feeds = []
+    for name in names:
+        own = [f for f in LANGUAGE_SOURCES[language] if f["name"] == name]
+        # 有的来源没有用户勾的话题(比如 BBC 코리아 只有综合)，这时用它的全部内容，
+        # 不然勾了它却一篇都没有，组合不巧还会整个列表为空。
+        feeds.extend([f for f in own if f["topic"] in topics] or own)
+    return feeds
+
+
+HEADLINES_TOTAL = 60  # 喂给 AI 挑选的标题总数上限，来源再多 prompt 也不会跟着变长
+HEADLINES_PER_FEED_MAX = 8
+
+
+async def fetch_headlines(feeds: list) -> list:
+    per_feed = max(3, min(HEADLINES_PER_FEED_MAX, HEADLINES_TOTAL // max(1, len(feeds))))
     # 并发抓所有源，而不是一个个顺序抓——顺序抓的话总耗时是所有源耗时之和，源一多
-    # (英语有 7 个)很容易拖到客户端超时；并发抓的话总耗时约等于最慢那一个源，
+    # 很容易拖到客户端超时；并发抓的话总耗时约等于最慢那一个源，
     # 每个源本身又有上面 8 秒的超时兜底，两个改动一起才真正解决"经常 Load failed"。
-    results = await asyncio.gather(*(_fetch_rss_headlines(s["name"], s["url"]) for s in sources))
+    results = await asyncio.gather(*(_fetch_rss_headlines(f["name"], f["url"], per_feed) for f in feeds))
+    # 各个源轮流取一条，而不是一个源接一个源地拼：母语新闻只展示前 12 条，按顺序拼的话全是第一家的。
     items = []
-    for r in results:
-        items.extend(it for it in r if not _is_source_blocked(it["url"]))
+    seen_urls = set()
+    for rank in range(per_feed):
+        for r in results:
+            if rank >= len(r) or r[rank]["url"] in seen_urls or _is_source_blocked(r[rank]["url"]):
+                continue
+            seen_urls.add(r[rank]["url"])
+            items.append(r[rank])
     return items
+
+
+class NewsSourcesRequest(BaseModel):
+    language: str
+    sources: list[str]
+    topics: list[str]
+
+
+def _news_sources_payload(user: dict, language: str) -> dict:
+    names, topics = _news_choices(language)
+    chosen_names, chosen_topics = _selected_news(user, language)
+    return {
+        "sources": [{"name": n, "selected": n in chosen_names} for n in names],
+        "topics": [{"id": topic, "selected": topic in chosen_topics} for topic in topics],
+    }
+
+
+@app.get("/api/news-sources")
+async def get_news_sources(language: str = "en", user: dict = Depends(get_current_user)):
+    return _news_sources_payload(user, language)
+
+
+@app.post("/api/news-sources")
+async def set_news_sources(req: NewsSourcesRequest, user: dict = Depends(get_current_user)):
+    names, topics = _news_choices(req.language)
+    if not names:
+        raise HTTPException(400, "No news sources configured for this language yet")
+    chosen_names = [n for n in names if n in req.sources]
+    chosen_topics = [topic for topic in topics if topic in req.topics]
+    if not chosen_names or not chosen_topics:
+        raise HTTPException(400, "Pick at least one source and one topic")
+
+    prefs = _user_news_prefs(user)
+    if chosen_names == names and chosen_topics == topics:
+        prefs.pop(req.language, None)  # 全选不存，这样以后新加的来源会自动出现
+    else:
+        prefs[req.language] = {"sources": chosen_names, "topics": chosen_topics}
+    raw = json.dumps(prefs, ensure_ascii=False)
+    await db_update_user_fields(user["id"], news_prefs=raw)
+
+    # 之前缓存的推荐是按旧勾选抓的，清掉
+    for key in [k for k in _recommend_cache if k[0] == user["id"] and k[1] == req.language]:
+        _recommend_cache.pop(key, None)
+    _native_news_cache.pop((user["id"], req.language), None)
+    return _news_sources_payload({**user, "news_prefs": raw}, req.language)
 
 
 def build_recommend_prompt(items: list, learning_language: str, explain_language: str, level: str) -> str:
@@ -3540,9 +3659,10 @@ async def get_recommendations(
         if age < RECOMMEND_CACHE_SECONDS:
             return cache_entry["data"]
 
-    items = await fetch_headlines(lang)
+    feeds = select_feeds(user, lang)
+    items = await fetch_headlines(feeds)
     if not items:
-        source_names = dict.fromkeys(s["name"] for s in LANGUAGE_SOURCES.get(lang, []))
+        source_names = dict.fromkeys(f["name"] for f in feeds)
         raise HTTPException(502, f"{' / '.join(source_names)} is temporarily unreachable, please try again later")
 
     raw = await call_ai_for_user(build_recommend_prompt(items, lang, explain_language, level), user, json_mode=True)
@@ -3698,21 +3818,13 @@ async def get_native_news(
         if age < RECOMMEND_CACHE_SECONDS:
             return cache_entry["data"]
 
-    items = await fetch_headlines(native_lang)
+    feeds = select_feeds(user, native_lang)
+    items = await fetch_headlines(feeds)
     if not items:
-        source_names = dict.fromkeys(s["name"] for s in LANGUAGE_SOURCES.get(native_lang, []))
+        source_names = dict.fromkeys(f["name"] for f in feeds)
         raise HTTPException(502, f"{' / '.join(source_names)} is temporarily unreachable, please try again later")
 
-    results = []
-    seen_urls = set()
-    for item in items:
-        if item["url"] in seen_urls:
-            continue
-        seen_urls.add(item["url"])
-        results.append(item)
-    results = results[:12]
-
-    results = await _attach_excerpts(results)
+    results = await _attach_excerpts(items[:12])
     _native_news_cache[cache_key] = {"data": results, "ts": now}
     return results
 

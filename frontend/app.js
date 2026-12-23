@@ -1119,6 +1119,26 @@ function loadDocument(doc) {
   }
 }
 
+// "论文版式"首页的大标题：真实论文的题目(取自 PubMed，后面是 DOI)，文章自己的标题缩小放在下面。
+// 只借用题目，不显示作者/期刊，来源仍然标的是文章真正的出处。每篇文章按 id 固定对应其中一个。
+const PAPER_COVER_TITLES = [
+  "Polydeoxyribonucleotide Exerts Opposing Effects on ERK Activity in Human Skin Keratinocytes and Fibroblasts", // 10.3892/mmr.2023.13035
+  "Multifunctional Alginate/Polydeoxyribonucleotide Hydrogels for Promoting Diabetic Wound Healing", // 10.1016/j.ijbiomac.2023.128367
+  "Novel Anti-Melanogenesis Properties of Polydeoxyribonucleotide, a Popular Wound Healing Booster", // 10.3390/ijms17091448
+  "Galangin Reverses H₂O₂-Induced Dermal Fibroblast Senescence via SIRT1-PGC-1α/Nrf2 Signaling", // 10.3390/ijms23031387
+  "Induction of Pluripotent Stem Cells from Mouse Embryonic and Adult Fibroblast Cultures by Defined Factors", // 10.1016/j.cell.2006.07.024
+  "Induction of Pluripotent Stem Cells from Adult Human Fibroblasts by Defined Factors", // 10.1016/j.cell.2007.11.019
+  "Mouse Totipotent Stem Cells Captured and Maintained through Spliceosomal Repression", // 10.1016/j.cell.2021.04.020
+  "Fusobacterium nucleatum Promotes Chemoresistance to Colorectal Cancer by Modulating Autophagy", // 10.1016/j.cell.2017.07.008
+  "Autophagy: Renovation of Cells and Tissues", // 10.1016/j.cell.2011.10.026
+  "Mitochondria: In Sickness and in Health", // 10.1016/j.cell.2012.02.035
+];
+
+function paperCoverTitle(docId) {
+  const sum = [...String(docId || "")].reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+  return PAPER_COVER_TITLES[sum % PAPER_COVER_TITLES.length];
+}
+
 // "论文版式"把正文切成一张张纸。双栏如果整篇只分一次，读完左栏得一路滚回顶部，所以按字数分页，
 // 每页大约一屏高。没开论文版式时 .paperPage 是 display:contents，对普通排版没有影响。
 const PAPER_PAGE_CHARS = 2200;
@@ -1283,6 +1303,11 @@ function buildArticleHeader(content, title, sourceUrl) {
   const header = document.createElement("div");
   header.className = "articleHeader";
 
+  const coverTitle = document.createElement("div");
+  coverTitle.className = "paperCoverTitle"; // 只在论文版式里显示
+  coverTitle.textContent = paperCoverTitle(currentDocId);
+  header.appendChild(coverTitle);
+
   const titleRow = document.createElement("div");
   titleRow.className = "articleTitleRow";
   const titleEl = document.createElement("h1");
@@ -1424,6 +1449,7 @@ function computeLatinCoverage(content, learningLanguage) {
 function displaySourceName(host) {
   if (host.includes("bbc.")) return "BBC";
   if (host.includes("theguardian.com")) return "The Guardian";
+  if (host.includes("theconversation.com")) return "The Conversation";
   return host;
 }
 
@@ -2444,6 +2470,96 @@ recommendLevelSelect.addEventListener("change", async () => {
 // 阻止这个下拉框上的滚轮默认行为，选级别只能靠点开下拉菜单选，不会再被误触发。
 recommendLevelSelect.addEventListener("wheel", (e) => e.preventDefault(), { passive: false });
 
+// ---------- 新闻来源勾选(AI 推荐 / 母语新闻共用) ----------
+
+// 折叠的一行"新闻来源：BBC、Guardian"，展开后勾来源和话题，点"应用"才保存并重新加载——
+// AI 推荐每次重新加载要用掉一次 AI 次数，不能勾一下就刷新一次。
+async function loadNewsSourcePicker(root, language, usesAi, onApplied) {
+  let data;
+  try {
+    const res = await apiFetch(`/api/news-sources?language=${language}`);
+    if (!res.ok) throw new Error();
+    data = await res.json();
+  } catch (err) {
+    root.classList.add("hidden"); // 拿不到就不显示，不影响下面的新闻列表
+    return;
+  }
+  root.classList.toggle("hidden", data.sources.length < 2 && data.topics.length < 2);
+  root.innerHTML = "";
+
+  const picked = [
+    data.sources.filter((s) => s.selected).map((s) => s.name),
+    data.topics.filter((topic) => topic.selected).map((topic) => t(`newsSources.topic.${topic.id}`)),
+  ];
+  const parts = [data.sources, data.topics].map((all, i) => (picked[i].length < all.length ? picked[i].join(", ") : ""));
+  const summary = document.createElement("summary");
+  summary.textContent = t("newsSources.title", { names: parts.filter(Boolean).join(" · ") || t("newsSources.all") });
+  root.appendChild(summary);
+
+  const addGroup = (labelKey, items) => {
+    const group = document.createElement("div");
+    group.className = "newsSources-group";
+    const label = document.createElement("div");
+    label.className = "newsSources-label";
+    label.textContent = t(labelKey);
+    group.appendChild(label);
+    items.forEach(({ value, text, selected }) => {
+      const chip = document.createElement("label");
+      chip.className = "newsSources-chip";
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.value = value;
+      box.checked = selected;
+      chip.append(box, text);
+      group.appendChild(chip);
+    });
+    group.classList.toggle("hidden", items.length < 2);
+    root.appendChild(group);
+    return () => [...group.querySelectorAll("input:checked")].map((box) => box.value);
+  };
+  const getSources = addGroup(
+    "newsSources.sources",
+    data.sources.map((s) => ({ value: s.name, text: s.name, selected: s.selected }))
+  );
+  const getTopics = addGroup(
+    "newsSources.topics",
+    data.topics.map((topic) => ({ value: topic.id, text: t(`newsSources.topic.${topic.id}`), selected: topic.selected }))
+  );
+
+  const footer = document.createElement("div");
+  footer.className = "newsSources-footer";
+  const hint = document.createElement("span");
+  hint.textContent = usesAi ? t("newsSources.applyHint") : "";
+  const applyBtn = document.createElement("button");
+  applyBtn.type = "button";
+  applyBtn.className = "btn btn-primary btn-small";
+  applyBtn.textContent = t("newsSources.apply");
+  footer.append(hint, applyBtn);
+  root.appendChild(footer);
+
+  // 至少留一个来源、一个话题，一个都没勾就不让应用
+  root.onchange = () => {
+    applyBtn.disabled = getSources().length === 0 || getTopics().length === 0;
+  };
+  applyBtn.addEventListener("click", async () => {
+    applyBtn.disabled = true;
+    try {
+      const res = await apiFetch("/api/news-sources", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ language, sources: getSources(), topics: getTopics() }),
+      });
+      if (!res.ok) throw new Error(await apiErrorText(res));
+    } catch (err) {
+      applyBtn.disabled = false;
+      alert(t("newsSources.saveFailed", { message: err.message }));
+      return;
+    }
+    root.open = false;
+    onApplied();
+  });
+}
+
 async function loadRecommendations(refresh) {
   recommendList.innerHTML = `<p class="recommend-loading">${t("recommend.loading")}</p>`;
   btnRecommendRefresh.disabled = true;
@@ -2452,6 +2568,7 @@ async function loadRecommendations(refresh) {
     document.getElementById("recommendLangHint").textContent = t("recommend.forLanguage", {
       language: t(`languages.${learningLanguage}`),
     });
+    loadNewsSourcePicker(document.getElementById("recommendSources"), learningLanguage, true, () => loadRecommendations(true));
     const levelRes = await apiFetch(`/api/proficiency?learning_language=${learningLanguage}`);
     if (levelRes.ok) {
       const levelData = await levelRes.json();
@@ -2629,6 +2746,7 @@ async function loadNativeNews(refresh) {
     document.getElementById("nativeNewsLangHint").textContent = t("nativeNews.langHint", {
       language: t(`languages.${currentUiLanguage}`),
     });
+    loadNewsSourcePicker(document.getElementById("nativeNewsSources"), currentUiLanguage, false, () => loadNativeNews(true));
     const params = new URLSearchParams();
     if (refresh) params.set("refresh", "true");
     const res = await apiFetch(`/api/immersion/native-news?${params.toString()}`);
@@ -2996,6 +3114,8 @@ function addAnnotationEntry(text, mode, context) {
     });
   }
   annotationList.prepend(el);
+  // 论文版式下右侧栏默认收起，有新的解析结果时要展开，不然用户看不到
+  document.body.classList.add("paperSidebarOpen");
   return el;
 }
 
@@ -3320,6 +3440,11 @@ async function deleteRecord(record) {
 
 btnToggleSidebar.addEventListener("click", () => {
   sidebar.classList.add("mobile-open");
+});
+
+// 论文版式(桌面端)里右侧栏默认收起，只留一条窄边，点它展开/收起
+document.getElementById("btnPaperSidebar").addEventListener("click", () => {
+  document.body.classList.toggle("paperSidebarOpen");
 });
 
 btnCloseSidebar.addEventListener("click", () => {

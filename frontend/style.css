@@ -895,6 +895,71 @@ body {
   padding-right: 4px;
 }
 
+/* AI 推荐 / 母语新闻面板里的来源勾选 */
+.newsSources {
+  /* 小屏上展开后可能比弹层还高，这时自己滚动，不把"应用"/"关闭"挤出弹层 */
+  flex: 0 1 auto;
+  min-height: 22px;
+  overflow-y: auto;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+/* 屏幕矮的时候放不下勾选区 + 新闻列表，勾选期间先把列表藏起来 */
+@media (max-height: 760px) {
+  #recommendSources[open] ~ #recommendList,
+  #nativeNewsSources[open] ~ #nativeNewsList {
+    display: none;
+  }
+}
+
+.newsSources.hidden,
+.newsSources .hidden {
+  display: none;
+}
+
+.newsSources summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.newsSources-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.newsSources-label {
+  flex: 1 1 100%;
+}
+
+.newsSources-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.newsSources-chip input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.newsSources-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+}
+
 .docCard {
   display: flex;
   align-items: center;
@@ -2524,7 +2589,9 @@ body.showGloss .known-word rt::before {
   display: contents;
 }
 
-.articlePaperDate {
+.articlePaperDate,
+.paperCoverTitle,
+#btnPaperSidebar {
   display: none;
 }
 
@@ -2594,9 +2661,41 @@ body.paperStyle .articleHeader {
   text-align: center;
 }
 
-body.paperStyle .articleTitle {
+body.paperStyle .paperCoverTitle {
+  display: block;
+  margin-bottom: 12px;
   font-size: 24px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--text);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* 文章真正的标题：缩小成副标题，放在论文标题下面 */
+body.paperStyle .articleTitleRow {
+  justify-content: center;
+  align-items: center;
+  gap: 2px;
+  margin-bottom: 6px;
+}
+
+body.paperStyle .articleTitle {
+  flex: 0 1 auto;
+  font-size: 14px;
+  font-weight: 400;
+  font-style: italic;
   letter-spacing: 0;
+  color: var(--text-secondary);
+}
+
+body.paperStyle .articleTitleEdit {
+  margin-top: 0;
+}
+
+body.paperStyle .articleTitleEdit .inline-icon {
+  width: 13px;
+  height: 13px;
 }
 
 body.paperStyle .articleMeta {
@@ -2661,6 +2760,37 @@ body.paperStyle.showGloss .known-word ruby {
   text-decoration-style: dotted;
   text-decoration-color: #777777;
   text-decoration-thickness: 1px;
+}
+
+/* 桌面端：右侧历史记录默认收起，只留一条可点的窄边。手机上它本来就是单独一页，不用管 */
+@media (min-width: 861px) {
+  body.paperStyle #btnPaperSidebar {
+    display: block;
+    flex: 0 0 22px;
+    padding: 0;
+    border: none;
+    border-left: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 16px;
+    cursor: pointer;
+  }
+
+  body.paperStyle #btnPaperSidebar:hover {
+    background: var(--accent-tint);
+  }
+
+  body.paperStyle #btnPaperSidebar::before {
+    content: "‹";
+  }
+
+  body.paperStyle.paperSidebarOpen #btnPaperSidebar::before {
+    content: "›";
+  }
+
+  body.paperStyle:not(.paperSidebarOpen) #sidebar {
+    display: none;
+  }
 }
 
 @media (max-width: 860px) {
