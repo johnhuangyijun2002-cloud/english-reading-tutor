@@ -306,6 +306,23 @@
     "ar": "阿拉伯语",
     "th": "泰语"
   },
+  "newsSources": {
+    "title": "新闻来源：{names}",
+    "all": "全部",
+    "sources": "来源",
+    "topics": "话题",
+    "apply": "应用",
+    "applyHint": "应用后会重新推荐，用掉 1 次 AI 次数。",
+    "saveFailed": "保存失败：{message}",
+    "topic": {
+      "news": "综合",
+      "tech": "科技",
+      "business": "财经",
+      "science": "科学与环境",
+      "health": "健康",
+      "culture": "文化"
+    }
+  },
   "article": {
     "editTitle": "编辑标题",
     "titleEmpty": "标题不能为空",

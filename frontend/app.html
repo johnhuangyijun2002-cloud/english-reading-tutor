@@ -97,6 +97,7 @@
         <span class="settingsLabel" data-i18n="recommend.levelLabel">Your level</span>
         <select id="recommendLevelSelect" class="doc-select"></select>
       </div>
+      <details id="recommendSources" class="newsSources hidden"></details>
       <div id="recommendList"></div>
       <div class="pasteActions">
         <button id="btnRecommendClose" class="btn btn-ghost" data-i18n="common.close">Close</button>
@@ -112,6 +113,7 @@
       </div>
       <p id="nativeNewsLangHint"></p>
       <p class="urlHint" data-i18n="recommend.externalHint">"Read at the source" opens the original site. "Read now" saves the article to your personal reading collection so you can read it here.</p>
+      <details id="nativeNewsSources" class="newsSources hidden"></details>
       <div id="nativeNewsList"></div>
       <div class="pasteActions">
         <button id="btnNativeNewsClose" class="btn btn-ghost" data-i18n="common.close">Close</button>
@@ -840,6 +842,7 @@
         </div>
       </div>
     </div>
+    <button type="button" id="btnPaperSidebar" data-i18n-title="sidebar.history" title="History"></button>
     <div id="sidebar">
       <div class="sidebarHeader">
         <h2 data-i18n="sidebar.history">History</h2>

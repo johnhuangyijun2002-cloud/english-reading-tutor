@@ -306,6 +306,23 @@
     "ar": "Arabic",
     "th": "Thai"
   },
+  "newsSources": {
+    "title": "Sources: {names}",
+    "all": "all",
+    "sources": "Sources",
+    "topics": "Topics",
+    "apply": "Apply",
+    "applyHint": "Applying gets new picks and uses 1 AI request.",
+    "saveFailed": "Couldn't save your choice: {message}",
+    "topic": {
+      "news": "General",
+      "tech": "Technology",
+      "business": "Business",
+      "science": "Science & environment",
+      "health": "Health",
+      "culture": "Culture"
+    }
+  },
   "article": {
     "editTitle": "Edit title",
     "titleEmpty": "The title can't be empty",
