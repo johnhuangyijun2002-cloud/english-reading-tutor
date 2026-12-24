@@ -87,6 +87,11 @@ async function saveTextFileForUser(filename, text, mime) {
   return false;
 }
 
+function savedToFilesMessage(filename) {
+  const isAndroid = window.Capacitor.getPlatform() === "android";
+  return t(isAndroid ? "common.savedToFilesAndroid" : "common.savedToFiles", { name: filename });
+}
+
 async function offlineCacheRead(key) {
   if (!isNativeApp()) return null;
   try {
@@ -3960,7 +3965,7 @@ btnSearchExport.addEventListener("click", () => {
   const filename = `contextia-vocab-export-${new Date().toISOString().slice(0, 10)}.csv`;
   saveTextFileForUser(filename, "\ufeff" + csv, "text/csv;charset=utf-8;")
     .then((native) => {
-      if (native) alert(t("common.savedToFiles", { name: filename }));
+      if (native) alert(savedToFilesMessage(filename));
     })
     .catch((err) => alert(t("account.exportFailed", { message: err.message })));
 });
@@ -4632,7 +4637,7 @@ btnExportData.addEventListener("click", async () => {
     const data = await res.json();
     const filename = `${(settingsDataCache && settingsDataCache.name) || "my"}-data-export.json`.replace(/[\\/:*?"<>|]/g, "_");
     const native = await saveTextFileForUser(filename, JSON.stringify(data, null, 2), "application/json");
-    accountDataStatus.textContent = native ? t("common.savedToFiles", { name: filename }) : t("account.exported");
+    accountDataStatus.textContent = native ? savedToFilesMessage(filename) : t("account.exported");
   } catch (err) {
     accountDataStatus.textContent = t("account.exportFailed", { message: err.message });
   } finally {

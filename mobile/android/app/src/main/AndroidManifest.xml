@@ -18,6 +18,15 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+
+            <!-- Google/Apple 登录在系统浏览器里完成后，后端跳 com.contextia.app://oauth-callback 回到 App
+                 (对应 iOS Info.plist 的 CFBundleURLSchemes)。没有这一段的话登录完会停在浏览器里回不来 -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="com.contextia.app" />
+            </intent-filter>
         </activity>
 
         <provider

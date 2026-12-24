@@ -14,7 +14,8 @@
     "off": "Off",
     "on": "On",
     "skip": "Skip",
-    "savedToFiles": "Saved as {name} — find it in the Files app under On My iPhone/iPad › Contextia"
+    "savedToFiles": "Saved as {name} — find it in the Files app under On My iPhone/iPad › Contextia",
+    "savedToFilesAndroid": "Saved as {name} in your phone's Documents folder"
   },
   "topbar": {
     "addArticle": "Add Article",

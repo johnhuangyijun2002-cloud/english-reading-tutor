@@ -14,7 +14,8 @@
     "off": "关",
     "on": "开",
     "skip": "跳过",
-    "savedToFiles": "已保存为 {name}，可以在「文件」App → 我的 iPhone/iPad → Contextia 中找到"
+    "savedToFiles": "已保存为 {name}，可以在「文件」App → 我的 iPhone/iPad → Contextia 中找到",
+    "savedToFilesAndroid": "已保存为 {name}，在手机的「文档」(Documents) 文件夹里"
   },
   "topbar": {
     "addArticle": "添加文章",
