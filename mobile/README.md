@@ -26,6 +26,8 @@
 - Google Play 内购商品(`com.contextia.app.pro.monthly` 这个 ID 在 Play Console → 货币化 → 订阅 里要重新建一次，不能照抄 iOS 的 App Store Connect 配置)还没建，`GOOGLE_PLAY_SERVICE_ACCOUNT_JSON_BASE64` 也还没配置到部署环境。
 - Google Play RTDN(见上面一条)没接，只能靠客户端主动同步。
 
+**打可以直接安装的 APK（2026-12-24 新增，不经过 Google Play）**：`mobile/scripts/sign-apk.sh`，编译正式版 + 对齐 + 签名，用法见脚本开头。签名密钥 `contextia-release.jks` 和密码**不在仓库里**，由站长自己保管；丢了就没法给已安装的用户发覆盖更新，只能卸载重装。每次发新包前把 `android/app/build.gradle` 的 `versionCode` 加 1。同时补上了 `AndroidManifest.xml` 里 `com.contextia.app://` 的 intent-filter，之前没有这一段，Google 登录完会停在浏览器里回不到 App。
+
 **怎么在本地继续**：`cd mobile && npm install && npm run sync:android`，然后 `npm run open:android` 在 Android Studio 里打开（需要本地装 Android Studio），或者直接 `cd android && ./gradlew assembleDebug` 命令行编译。
 
 ## iOS 部分
