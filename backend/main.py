@@ -346,6 +346,8 @@ ALTER TABLE documents ADD COLUMN IF NOT EXISTS learning_language TEXT NOT NULL D
 -- 阅读后理解小测：AI 生成的题目缓存成 JSON 存这里，同一篇文章重新打开小测不用再调一次 AI，
 -- 只有用户主动点"换一批"才会重新生成并覆盖这一列。
 ALTER TABLE documents ADD COLUMN IF NOT EXISTS quiz_json TEXT;
+-- 雅思题型的小测，跟上面普通选择题分开缓存，来回切换不会互相覆盖。
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS ielts_quiz_json TEXT;
 CREATE TABLE IF NOT EXISTS vocab (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -699,6 +701,11 @@ async def db_rename_document(user_id: str, doc_id: str, old_name: str, new_name:
 async def db_save_document_quiz(doc_id: str, quiz_json: str):
     pool = await get_pool()
     await pool.execute("UPDATE documents SET quiz_json=$1 WHERE id=$2", quiz_json, doc_id)
+
+
+async def db_save_document_ielts_quiz(doc_id: str, quiz_json: str):
+    pool = await get_pool()
+    await pool.execute("UPDATE documents SET ielts_quiz_json=$1 WHERE id=$2", quiz_json, doc_id)
 
 
 async def db_upsert_integration(user_id: str, provider: str, access_token: str, workspace_name: str):
@@ -2629,11 +2636,19 @@ async def join_waitlist(req: WaitlistJoinRequest, user: dict = Depends(get_curre
     return {"ok": True}
 
 
-async def _call_openai_compatible(url: str, model: str, api_key: str, prompt: str, json_mode: bool):
+# 大多数调用只要一小段回复；雅思小测一次出 10 道题带解析，输出长得多，所以单独放宽上限和超时
+AI_TIMEOUT = 30
+AI_LONG_TIMEOUT = 120
+AI_MAX_TOKENS = 1024
+AI_LONG_MAX_TOKENS = 6000
+
+
+async def _call_openai_compatible(url: str, model: str, api_key: str, prompt: str, json_mode: bool,
+                                  long_output: bool = False):
     payload = {"model": model, "messages": [{"role": "user", "content": prompt}], "temperature": 0.3}
     if json_mode:
         payload["response_format"] = {"type": "json_object"}
-    async with httpx.AsyncClient(timeout=30) as client:
+    async with httpx.AsyncClient(timeout=AI_LONG_TIMEOUT if long_output else AI_TIMEOUT) as client:
         resp = await client.post(url, headers={"Authorization": f"Bearer {api_key}"}, json=payload)
     if resp.status_code != 200:
         raise HTTPException(502, f"AI request failed: {resp.text}")
@@ -2645,8 +2660,8 @@ async def _call_openai_compatible(url: str, model: str, api_key: str, prompt: st
         raise HTTPException(502, f"Unexpected AI response format: {resp.text}")
 
 
-async def _call_claude(api_key: str, prompt: str, json_mode: bool):
-    async with httpx.AsyncClient(timeout=30) as client:
+async def _call_claude(api_key: str, prompt: str, json_mode: bool, long_output: bool = False):
+    async with httpx.AsyncClient(timeout=AI_LONG_TIMEOUT if long_output else AI_TIMEOUT) as client:
         resp = await client.post(
             "https://api.anthropic.com/v1/messages",
             headers={
@@ -2656,7 +2671,7 @@ async def _call_claude(api_key: str, prompt: str, json_mode: bool):
             },
             json={
                 "model": PROVIDER_CONFIG["claude"]["model"],
-                "max_tokens": 1024,
+                "max_tokens": AI_LONG_MAX_TOKENS if long_output else AI_MAX_TOKENS,
                 "messages": [{"role": "user", "content": prompt}],
             },
         )
@@ -2670,10 +2685,10 @@ async def _call_claude(api_key: str, prompt: str, json_mode: bool):
         raise HTTPException(502, f"Unexpected Claude response format: {data}")
 
 
-async def _call_gemini(api_key: str, prompt: str, json_mode: bool):
+async def _call_gemini(api_key: str, prompt: str, json_mode: bool, long_output: bool = False):
     model = PROVIDER_CONFIG["gemini"]["model"]
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
-    async with httpx.AsyncClient(timeout=30) as client:
+    async with httpx.AsyncClient(timeout=AI_LONG_TIMEOUT if long_output else AI_TIMEOUT) as client:
         resp = await client.post(url, json={"contents": [{"parts": [{"text": prompt}]}]})
     if resp.status_code != 200:
         raise HTTPException(502, f"AI request failed (Gemini): {resp.text}")
@@ -2687,7 +2702,7 @@ async def _call_gemini(api_key: str, prompt: str, json_mode: bool):
 
 
 async def call_ai(prompt: str, provider: str, api_key: str, user_id: str, json_mode: bool = False,
-                   relay_base_url: str = "", relay_model: str = ""):
+                   relay_base_url: str = "", relay_model: str = "", long_output: bool = False):
     """返回 (回复文本, 这次调用的估算花费 usd)。relay_base_url/relay_model 只在用户自己配置了 key 时
     生效，绝不能用在公共体验 key 上，否则用户能把站长的 key 通过自己指定的中转地址偷偷转发出去。
     配了中转地址后，四个服务商统一走 OpenAI 兼容接口转发——绝大多数"中转站"不管实际代理的
@@ -2704,13 +2719,13 @@ async def call_ai(prompt: str, provider: str, api_key: str, user_id: str, json_m
     if relay_base_url:
         url = f"{relay_base_url.rstrip('/')}/chat/completions"
         model = relay_model.strip() or cfg["model"]
-        text, in_tok, out_tok = await _call_openai_compatible(url, model, api_key, prompt, json_mode)
+        text, in_tok, out_tok = await _call_openai_compatible(url, model, api_key, prompt, json_mode, long_output)
     elif cfg["kind"] == "openai":
-        text, in_tok, out_tok = await _call_openai_compatible(cfg["url"], cfg["model"], api_key, prompt, json_mode)
+        text, in_tok, out_tok = await _call_openai_compatible(cfg["url"], cfg["model"], api_key, prompt, json_mode, long_output)
     elif cfg["kind"] == "claude":
-        text, in_tok, out_tok = await _call_claude(api_key, prompt, json_mode)
+        text, in_tok, out_tok = await _call_claude(api_key, prompt, json_mode, long_output)
     elif cfg["kind"] == "gemini":
-        text, in_tok, out_tok = await _call_gemini(api_key, prompt, json_mode)
+        text, in_tok, out_tok = await _call_gemini(api_key, prompt, json_mode, long_output)
     else:
         raise HTTPException(500, "AI provider misconfigured")
 
@@ -2747,7 +2762,7 @@ async def resolve_ai_credentials(user: dict):
     return HOUSE_AI_PROVIDER, HOUSE_AI_API_KEY, "trial", None
 
 
-async def call_ai_for_user(prompt: str, user: dict, json_mode: bool = False) -> str:
+async def call_ai_for_user(prompt: str, user: dict, json_mode: bool = False, long_output: bool = False) -> str:
     provider, api_key, house_reason, blocked_reason = await resolve_ai_credentials(user)
     if not api_key:
         # iOS 原生壳上不能提"去填自己的 AI key"——这等于引导用户直接付钱给第三方 AI 服务商
@@ -2797,7 +2812,7 @@ async def call_ai_for_user(prompt: str, user: dict, json_mode: bool = False) -> 
     relay_model = "" if house_reason else (user.get("ai_relay_model") or "")
     text, cost = await call_ai(
         prompt, provider, api_key, user["id"], json_mode=json_mode,
-        relay_base_url=relay_base_url, relay_model=relay_model,
+        relay_base_url=relay_base_url, relay_model=relay_model, long_output=long_output,
     )
 
     if house_reason == "trial":
@@ -3776,6 +3791,143 @@ async def get_comprehension_quiz(
     raw = await call_ai_for_user(prompt, user, json_mode=True)
     quiz = _parse_quiz_json(raw)
     await db_save_document_quiz(doc_id, quiz.model_dump_json())
+    return quiz
+
+
+# ---------- 雅思题型小测 ----------
+# 题干/选项用英文(跟真题一样)，只有解析用讲解语言。三种题型：判断(TRUE/FALSE/NOT GIVEN)、
+# 原文填空、四选一。单独一个接口，不改上面的普通小测——已经发出去的 App 还在用旧格式。
+IELTS_CONTENT_CHAR_LIMIT = 12000  # 真题一篇约 900 词(5500 字符)，这个长度足够覆盖
+IELTS_TFNG_ANSWERS = ("TRUE", "FALSE", "NOT GIVEN")
+IELTS_BLANK = "_____"
+IELTS_MAX_ANSWER_WORDS = 2
+IELTS_MIN_QUESTIONS = 4
+IELTS_TYPE_ORDER = ("tfng", "completion", "mcq")
+
+
+def build_ielts_quiz_prompt(content: str, explain_language: str) -> str:
+    explain_label = LANGUAGE_LABELS.get(explain_language, explain_language)
+    return (
+        "你是雅思学术类阅读(IELTS Academic Reading)的出题人。请根据下面这篇英文文章，出一组雅思形式的题目。\n"
+        f"文章内容：\n{content[:IELTS_CONTENT_CHAR_LIMIT]}\n\n"
+        "一共 10 道题，题干和选项全部用英文，难度接近真题：\n"
+        "A) 4 道 tfng：给一句陈述，判断 TRUE / FALSE / NOT GIVEN。FALSE 是原文信息与陈述直接矛盾；"
+        "NOT GIVEN 是原文提到了相关话题，但没有说陈述里的这一点，既不能证实也不能否定。三种答案都至少出现一次\n"
+        f"B) 3 道 completion：一句话里挖一个空，用 {IELTS_BLANK} 表示。答案必须是原文里连续出现的 1 到 "
+        f"{IELTS_MAX_ANSWER_WORDS} 个单词，一字不改地照抄原文，填进去语法要通顺，且只有一个合理答案\n"
+        "C) 3 道 mcq：四选一，只有 1 个正确，干扰项用原文出现过的信息来设计，但明确错误\n\n"
+        "其他要求：\n"
+        "1) 题干要对原文做同义替换，不要照抄原句，这是雅思阅读的考点\n"
+        "2) 每种题型内部，题目顺序跟着原文的行文顺序，并覆盖文章的不同部分\n"
+        "3) 只根据文章内容判断，不要用文章以外的常识\n\n"
+        f"请以 JSON 格式返回，其中 explanation 用{explain_label}写，evidence 照抄英文原文：\n"
+        '{"questions": ['
+        '{"type": "tfng", "question": "英文陈述句", "answer": "TRUE 或 FALSE 或 NOT GIVEN", "evidence": "...", "explanation": "..."}, '
+        f'{{"type": "completion", "question": "带 {IELTS_BLANK} 的英文句子", "answer": "原文里的词", "evidence": "...", "explanation": "..."}}, '
+        '{"type": "mcq", "question": "英文题干", "options": ["...", "...", "...", "..."], "answer": "A 或 B 或 C 或 D", "evidence": "...", "explanation": "..."}'
+        "]}\n"
+        "evidence 是定位答案的那一句原文；NOT GIVEN 就给出最相关的那一句。"
+        "explanation 用一两句话说明判断依据，并点出题干和原文之间的同义替换。选项文字前面不要带 A/B/C/D。\n"
+        "只返回这个 JSON，不要有其他文字。"
+    )
+
+
+class IeltsQuestion(BaseModel):
+    type: str  # "tfng" | "completion" | "mcq"
+    question: str
+    options: list[str] = []
+    answer: str
+    evidence: str = ""
+    explanation: str = ""
+
+
+class IeltsQuizResponse(BaseModel):
+    questions: list[IeltsQuestion]
+
+
+def _normalize_for_match(text: str) -> str:
+    text = text.replace("\u2019", "'").replace("\u2018", "'")
+    return re.sub(r"\s+", " ", text).strip().lower()
+
+
+def _parse_ielts_quiz_json(raw: str, content: str) -> IeltsQuizResponse:
+    """逐题校验，不合格的直接丢掉：填空答案必须真的在原文里，否则用户永远填不对。"""
+    unusable = HTTPException(502, "AI didn't return a usable quiz — please try again")
+    # Claude/Gemini 没有强制 JSON 模式，偶尔会包一层 ```json 代码块
+    raw = re.sub(r"^\s*```(?:json)?\s*|\s*```\s*$", "", raw)
+    try:
+        items = json.loads(raw)["questions"]
+    except (json.JSONDecodeError, KeyError, TypeError):
+        raise unusable
+    if not isinstance(items, list):
+        raise unusable
+
+    passage = _normalize_for_match(content)
+    valid = []
+    for q in items:
+        if not isinstance(q, dict):
+            continue
+        kind, question, answer = q.get("type"), q.get("question"), q.get("answer")
+        if not isinstance(question, str) or not question.strip() or not isinstance(answer, str):
+            continue
+        answer = answer.strip()
+        options = []
+        if kind == "tfng":
+            answer = answer.upper()
+            if answer not in IELTS_TFNG_ANSWERS:
+                continue
+        elif kind == "completion":
+            question, blanks = re.subn(r"_{2,}", IELTS_BLANK, question)
+            answer = answer.strip(".,;:\"")
+            if blanks != 1 or not 1 <= len(answer.split()) <= IELTS_MAX_ANSWER_WORDS:
+                continue
+            if not re.search(rf"(?<!\w){re.escape(_normalize_for_match(answer))}(?!\w)", passage):
+                continue
+        elif kind == "mcq":
+            options = q.get("options")
+            answer = answer.upper()
+            if not isinstance(options, list) or len(options) != 4 or not all(isinstance(o, str) for o in options):
+                continue
+            if answer not in ("A", "B", "C", "D"):
+                continue
+        else:
+            continue
+        # 引用的原句对不上原文就不显示，不能把 AI 编的句子当成原文给用户看
+        evidence = q.get("evidence")
+        if not isinstance(evidence, str) or _normalize_for_match(evidence) not in passage:
+            evidence = ""
+        valid.append(IeltsQuestion(
+            type=kind, question=question.strip(), options=options, answer=answer,
+            evidence=evidence.strip(), explanation=str(q.get("explanation") or ""),
+        ))
+    if len(valid) < IELTS_MIN_QUESTIONS:
+        raise unusable
+    valid.sort(key=lambda q: IELTS_TYPE_ORDER.index(q.type))
+    return IeltsQuizResponse(questions=valid)
+
+
+@app.get("/api/comprehension/quiz/{doc_id}/ielts", response_model=IeltsQuizResponse)
+@limiter.limit("10/minute")
+async def get_ielts_quiz(
+    request: Request, doc_id: str, refresh: bool = False, user: dict = Depends(get_current_user)
+):
+    doc = await db_get_document(doc_id)
+    if not doc or doc.get("user_id") != user["id"]:
+        raise HTTPException(404, "Article not found")
+    if doc.get("learning_language", "en") != "en":
+        raise HTTPException(400, "IELTS-style questions are only available for English articles")
+
+    if not refresh and doc.get("ielts_quiz_json"):
+        try:
+            return IeltsQuizResponse(**json.loads(doc["ielts_quiz_json"]))
+        except (json.JSONDecodeError, ValueError):
+            pass  # 缓存坏了就重新生成
+
+    content = doc.get("content") or ""
+    prompt = build_ielts_quiz_prompt(content, resolve_explain_language(user))
+    raw = await call_ai_for_user(prompt, user, json_mode=True, long_output=True)
+    quiz = _parse_ielts_quiz_json(raw, content)
+    await db_save_document_ielts_quiz(doc_id, quiz.model_dump_json())
     return quiz
 
 

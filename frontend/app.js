@@ -693,6 +693,7 @@ let latestStats = null;
 
 const quizPanelOverlay = document.getElementById("quizPanelOverlay");
 const quizBody = document.getElementById("quizBody");
+const quizStyleTabs = document.getElementById("quizStyleTabs");
 const btnQuizClose = document.getElementById("btnQuizClose");
 const btnQuizRegenerate = document.getElementById("btnQuizRegenerate");
 let quizDocId = null;
@@ -1761,33 +1762,208 @@ statsPanelOverlay.addEventListener("click", (e) => {
 // 内容出几道选择题，交卷后立刻标对错、给解析。题目缓存在文档记录里(quiz_json)，同一篇
 // 文章重新点开小测不用再花一次 AI 调用，只有点"换一批"才会重新生成。
 
+// 英文文章默认出雅思题型(判断/填空/选择，做完一起交卷)，也能切回普通选择题；其他语言
+// 只有普通选择题。雅思作答进度按文章存在内存里，关掉面板回去翻原文再打开，答案还在。
+const QUIZ_STYLE_KEY = "quizStyle";
+const QUIZ_TFNG_OPTIONS = ["TRUE", "FALSE", "NOT GIVEN"];
+const ieltsSessions = new Map(); // docId -> {questions, answers, startedAt, elapsed, submitted}
+let quizStyle = "basic";
+let quizRequestId = 0; // 切换题型/换文章之后，旧请求的结果直接作废
+let quizTimer = null;
+
 async function openQuizPanel(docId) {
   if (!docId) return;
   quizDocId = docId;
   quizData = null;
-  btnQuizRegenerate.classList.add("hidden");
-  quizBody.innerHTML = `<p class="urlHint">${t("quiz.loading")}</p>`;
+  const isEnglish = currentDocLearningLanguage === "en";
+  quizStyleTabs.classList.toggle("hidden", !isEnglish);
+  let saved = null;
+  try { saved = localStorage.getItem(QUIZ_STYLE_KEY); } catch (err) { /* 读不到就用默认 */ }
+  setQuizStyle(isEnglish && saved !== "basic" ? "ielts" : "basic");
   quizPanelOverlay.classList.remove("hidden");
   await loadQuiz(false);
 }
 
+function setQuizStyle(style) {
+  quizStyle = style;
+  quizPanelOverlay.classList.toggle("quizOverlay-ielts", style === "ielts");
+  quizStyleTabs.querySelectorAll(".quizStyleTab").forEach((tab) => {
+    const active = tab.dataset.quizStyle === style;
+    tab.classList.toggle("quizStyleTab-active", active);
+    tab.setAttribute("aria-pressed", String(active));
+  });
+}
+
+quizStyleTabs.addEventListener("click", (e) => {
+  const tab = e.target.closest(".quizStyleTab");
+  if (!tab || tab.dataset.quizStyle === quizStyle) return;
+  setQuizStyle(tab.dataset.quizStyle);
+  try { localStorage.setItem(QUIZ_STYLE_KEY, quizStyle); } catch (err) { /* 存不了不影响使用 */ }
+  loadQuiz(false);
+});
+
 async function loadQuiz(refresh) {
   const docId = quizDocId;
-  quizBody.innerHTML = `<p class="urlHint">${t("quiz.loading")}</p>`;
+  const style = quizStyle;
+  const requestId = ++quizRequestId;
+  clearInterval(quizTimer);
+  if (style === "ielts" && !refresh && ieltsSessions.has(docId)) {
+    renderIeltsQuiz(ieltsSessions.get(docId));
+    btnQuizRegenerate.classList.remove("hidden");
+    return;
+  }
+  quizBody.innerHTML = `<p class="urlHint">${t(style === "ielts" ? "quiz.loadingIelts" : "quiz.loading")}</p>`;
   btnQuizRegenerate.classList.add("hidden");
+  const showError = (message) => {
+    const p = document.createElement("p");
+    p.className = "urlHint";
+    p.textContent = t("quiz.failedPrefix", { message });
+    quizBody.replaceChildren(p);
+    btnQuizRegenerate.classList.remove("hidden");
+  };
   try {
-    const res = await apiFetch(`/api/comprehension/quiz/${docId}${refresh ? "?refresh=true" : ""}`);
-    if (docId !== quizDocId) return; // 面板已经关掉或者换了文章，请求结果不需要了
+    const path = `/api/comprehension/quiz/${docId}${style === "ielts" ? "/ielts" : ""}`;
+    const res = await apiFetch(path + (refresh ? "?refresh=true" : ""));
+    if (requestId !== quizRequestId) return; // 面板已经关掉、换了文章或换了题型
     if (!res.ok) {
-      quizBody.innerHTML = `<p class="urlHint">${t("quiz.failedPrefix", { message: await apiErrorText(res) })}</p>`;
+      const message = await apiErrorText(res);
+      if (requestId === quizRequestId) showError(message);
       return;
     }
-    quizData = await res.json();
-    renderQuiz();
+    const data = await res.json();
+    if (requestId !== quizRequestId) return;
+    if (style === "ielts") {
+      const session = { questions: data.questions, answers: {}, startedAt: Date.now(), elapsed: 0, submitted: false };
+      ieltsSessions.set(docId, session);
+      renderIeltsQuiz(session);
+    } else {
+      quizData = data;
+      renderQuiz();
+    }
     btnQuizRegenerate.classList.remove("hidden");
   } catch (err) {
-    if (docId !== quizDocId) return;
-    quizBody.innerHTML = `<p class="urlHint">${t("quiz.failedPrefix", { message: err.message })}</p>`;
+    if (requestId === quizRequestId) showError(err.message);
+  }
+}
+
+function normalizeQuizAnswer(text) {
+  return (text || "").replace(/[\u2018\u2019]/g, "'").replace(/\s+/g, " ").trim().replace(/[.,;:]+$/, "").toLowerCase();
+}
+
+function isIeltsCorrect(q, answer) {
+  return normalizeQuizAnswer(answer) === normalizeQuizAnswer(q.answer);
+}
+
+function formatQuizTime(ms) {
+  const sec = Math.floor(ms / 1000);
+  return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+}
+
+function quizEl(tag, className, text) {
+  const el = document.createElement(tag);
+  if (className) el.className = className;
+  if (text !== undefined) el.textContent = text;
+  return el;
+}
+
+function renderIeltsQuiz(session) {
+  clearInterval(quizTimer);
+  quizBody.innerHTML = "";
+  const { questions, answers, submitted } = session;
+
+  const status = quizEl("div", "quizStatus");
+  if (submitted) {
+    const score = questions.filter((q, i) => isIeltsCorrect(q, answers[i])).length;
+    status.textContent = t("quiz.score", { score, total: questions.length, time: formatQuizTime(session.elapsed) });
+  } else {
+    const tick = () => { status.textContent = t("quiz.elapsed", { time: formatQuizTime(Date.now() - session.startedAt) }); };
+    tick();
+    quizTimer = setInterval(tick, 1000);
+  }
+  quizBody.appendChild(status);
+
+  // 指令和题干一样保持英文，跟真题卷面一致
+  const instructions = {
+    tfng: "Do the following statements agree with the information in the passage? Choose TRUE, FALSE or NOT GIVEN.",
+    completion: "Complete the sentences below. Choose NO MORE THAN TWO WORDS from the passage for each answer.",
+    mcq: "Choose the correct letter, A, B, C or D.",
+  };
+
+  questions.forEach((q, i) => {
+    if (i === 0 || questions[i - 1].type !== q.type) {
+      let last = i;
+      while (last + 1 < questions.length && questions[last + 1].type === q.type) last += 1;
+      const group = quizEl("div", "quizGroup");
+      group.appendChild(quizEl("strong", "", last > i ? `Questions ${i + 1}-${last + 1}` : `Question ${i + 1}`));
+      group.appendChild(quizEl("p", "", instructions[q.type]));
+      quizBody.appendChild(group);
+    }
+
+    const card = quizEl("div", `quizQuestion${submitted ? " quizQuestion-answered" : ""}`);
+    card.appendChild(quizEl("div", "quizQuestionStem", `${i + 1}. ${q.question}`));
+
+    if (q.type === "completion") {
+      const input = quizEl("input", "quizInput");
+      input.type = "text";
+      input.autocomplete = "off";
+      input.autocapitalize = "off";
+      input.spellcheck = false;
+      input.setAttribute("aria-label", `Question ${i + 1}`);
+      input.value = answers[i] || "";
+      input.disabled = submitted;
+      if (submitted) input.classList.add(isIeltsCorrect(q, answers[i]) ? "quizOption-correct" : "quizOption-wrong");
+      input.addEventListener("input", () => { answers[i] = input.value; });
+      card.appendChild(input);
+    } else {
+      const isTfng = q.type === "tfng";
+      const choices = isTfng
+        ? QUIZ_TFNG_OPTIONS.map((v) => ({ value: v, label: v }))
+        : q.options.map((opt, n) => ({ value: "ABCD"[n], label: `${"ABCD"[n]}. ${opt}` }));
+      const options = quizEl("div", `quizOptions${isTfng ? " quizOptions-inline" : ""}`);
+      choices.forEach(({ value, label }) => {
+        const btn = quizEl("button", "quizOption", label);
+        btn.type = "button";
+        btn.disabled = submitted;
+        btn.setAttribute("aria-pressed", String(answers[i] === value));
+        if (submitted) {
+          if (value === q.answer) btn.classList.add("quizOption-correct");
+          else if (value === answers[i]) btn.classList.add("quizOption-wrong");
+        } else if (answers[i] === value) {
+          btn.classList.add("quizOption-selected");
+        }
+        btn.addEventListener("click", () => {
+          answers[i] = value;
+          [...options.children].forEach((other) => {
+            other.classList.toggle("quizOption-selected", other === btn);
+            other.setAttribute("aria-pressed", String(other === btn));
+          });
+        });
+        options.appendChild(btn);
+      });
+      card.appendChild(options);
+    }
+
+    if (submitted) {
+      const expl = quizEl("div", "quizExplanation");
+      if (!isIeltsCorrect(q, answers[i])) expl.appendChild(quizEl("strong", "", t("quiz.answer", { answer: q.answer })));
+      if (q.explanation) expl.appendChild(quizEl("p", "", q.explanation));
+      if (q.evidence) expl.appendChild(quizEl("blockquote", "", q.evidence));
+      if (expl.childNodes.length) card.appendChild(expl);
+    }
+    quizBody.appendChild(card);
+  });
+
+  if (!submitted) {
+    const submit = quizEl("button", "btn btn-primary", t("quiz.submit"));
+    submit.type = "button";
+    submit.id = "btnQuizSubmit";
+    submit.addEventListener("click", () => {
+      session.submitted = true;
+      session.elapsed = Date.now() - session.startedAt;
+      renderIeltsQuiz(session);
+      document.getElementById("quizPanel").scrollTop = 0;
+    });
+    quizBody.appendChild(submit);
   }
 }
 
@@ -1836,6 +2012,8 @@ function renderQuiz() {
 
 btnQuizClose.addEventListener("click", () => {
   quizPanelOverlay.classList.add("hidden");
+  clearInterval(quizTimer);
+  quizRequestId += 1;
   quizDocId = null;
   quizData = null;
 });
