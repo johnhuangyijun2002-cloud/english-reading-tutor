@@ -1157,8 +1157,13 @@ async def _migrate_json_to_postgres(conn):
 async def _migrate_encrypt_existing_keys(conn):
     # 一次性/幂等的补丁：把 users.ai_api_keys 里还没加密过的明文 key 加密。已经加密过的
     # 值直接能被 _fernet.decrypt 解出来，会跳过，所以这个函数每次启动跑一遍也没问题。
+    #
+    # 换服务器时 ENCRYPTION_KEY 填错的话，原来的密文会解不开，看起来跟"没加密过"一样——
+    # 这时候绝对不能再加密一遍写回去，否则换回正确的 key 也救不回来了。Fernet 密文固定以
+    # gAAAA 开头，各家 AI key 都不会长这样，拿它区分"明文"和"用别的 key 加密过的密文"。
     rows = await conn.fetch("SELECT id, ai_api_keys FROM users")
     changed = 0
+    undecryptable = 0
     for row in rows:
         try:
             keys = json.loads(row["ai_api_keys"] or "{}")
@@ -1169,6 +1174,9 @@ async def _migrate_encrypt_existing_keys(conn):
         for k, v in keys.items():
             if not v or _is_encrypted(v):
                 new_keys[k] = v
+            elif v.startswith("gAAAA"):
+                new_keys[k] = v
+                undecryptable += 1
             else:
                 new_keys[k] = _encrypt_key(v)
                 row_changed = True
@@ -1177,6 +1185,9 @@ async def _migrate_encrypt_existing_keys(conn):
             changed += 1
     if changed:
         print(f"[db] 把 {changed} 个账号的 AI key 从明文改成加密存储", flush=True)
+    if undecryptable:
+        print(f"[db] 警告：有 {undecryptable} 个已加密的 AI key 用当前的 ENCRYPTION_KEY 解不开，"
+              "没有改动它们。请检查 ENCRYPTION_KEY 是否跟原来的服务器一致", flush=True)
 
 
 async def init_db():

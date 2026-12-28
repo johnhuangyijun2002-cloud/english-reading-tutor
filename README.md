@@ -63,6 +63,28 @@ iOS 版和网页版的差异(都是为了 App Store 审核)：
    - 其余（Google OAuth、Apple 登录、Turnstile、Sheets 同步、Notion 同步、免费试用额度、Pro 支持链接、审核账号白名单 `REVIEW_ACCOUNT_USERNAMES`、来源屏蔽名单 `BLOCKED_SOURCE_DOMAINS`）都是可选，不配就是对应功能关闭，不影响核心功能
 4. 部署完成后，打开网址会先看到落地页，点 "Get Started" 进到 `/app.html` 自己先注册一个账号，会自动成为"主账号"
 
+## 部署到 Render 免费版(只给自己用、不想付服务器费用时)
+
+数据库继续用原来的 Supabase，不用搬数据；代码也不用改，Render 直接用仓库里的 `Dockerfile`。**先在 Render 上确认能用，再停 Railway**，两边可以同时开着连同一个数据库。
+
+1. Railway → 服务 → Variables → Raw Editor，切到 ENV 格式，全部复制(里面有密钥，不要发给别人，也不要存进仓库)
+2. [Render](https://dashboard.render.com/) 用 GitHub 登录 → New → Web Service → 选这个仓库，然后设置：
+   - Language 选 **Docker**，Branch 选 `master`
+   - Region 选 **Singapore**(离数据库所在的首尔最近，创建后不能改)
+   - 计算规格选 **Free**
+   - 环境变量：用 `.env` 批量导入，粘贴第 1 步复制的内容；如果里面有 `PORT` 或 `RAILWAY_` 开头的变量，删掉
+3. 检查两个关键变量：
+   - `ENCRYPTION_KEY` 必须跟 Railway 上完全一样，不然已保存的 AI Key 解不开
+   - `DATABASE_URL` 的主机名要是 `...pooler.supabase.com`。如果是 `db.xxx.supabase.co`，去 Supabase → Connect 换成 Session pooler 的连接串(直连地址只支持 IPv6)
+4. 部署完成后会得到 `https://xxx.onrender.com`，把新域名加到用到的后台：
+   - Google Cloud Console 的重定向 URI：`https://xxx.onrender.com/api/auth/google/callback`
+   - Cloudflare Turnstile(配了的话)：Widget 的域名列表，不加的话登录会被拦
+   - Apple 登录：Services ID 的域名和 Return URL `https://xxx.onrender.com/api/auth/apple/callback`
+   - Notion 集成：`https://xxx.onrender.com/api/integrations/notion/callback`
+5. 用新网址登录，确认文章、生词、AI 解析都正常，再去取消 Railway
+
+免费版的限制：15 分钟没人访问会休眠，下次打开要等约 1 分钟；CPU 只有 0.1 核，导入长 PDF 会很慢；Supabase 免费版连续 7 天没有活动仍会暂停。iOS App 和 Android APK 写死了 Railway 的网址(`frontend/native-config.js`)，停掉 Railway 后要改成新网址重新打包才能继续用。
+
 ## 本地开发(可选)
 
 **Windows(PowerShell)：**
