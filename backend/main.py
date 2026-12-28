@@ -2286,7 +2286,8 @@ def _extract_pdf_page_text(page) -> str:
     left = [c for c in chars if c["x1"] <= gutter]
     right = [c for c in chars if c["x0"] >= gutter]
     # 极少数字符可能正好压在分栏线上(比如跨栏的图/表标题)，归到左栏，不丢字
-    stray = [c for c in chars if c not in left and c not in right]
+    # (直接按坐标判断，别写成 c not in left——那是逐个字符比整页，长 PDF 会慢好几倍)
+    stray = [c for c in chars if c["x1"] > gutter and c["x0"] < gutter]
     left += stray
     return _pdf_lines_to_text(left) + "\n\n" + _pdf_lines_to_text(right)
 
