@@ -36,7 +36,7 @@ from docx import Document as DocxDocument
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -58,6 +58,7 @@ USAGE_FILE = DATA_DIR / "api_usage.json"
 USERS_FILE = DATA_DIR / "users.json"
 SESSIONS_FILE = DATA_DIR / "sessions.json"
 FRONTEND_DIR = BASE_DIR / "frontend"
+ANDROID_APK_PATH = BASE_DIR / "downloads" / "contextia.apk"
 
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -4210,7 +4211,7 @@ async def save_entry(req: SaveRequest, user: dict = Depends(get_current_user)):
             f"其他形态: {req.other_forms}" if req.other_forms else "",
             f"来源: {req.source_doc} · {today}",
         ])
-        return {"record": record, "sheet_synced": synced, "duplicate": False}
+        return {"record": record, "sheet_synced": synced, "sheet_sync_on": should_sync, "duplicate": False}
     else:
         record = {
             "id": uuid.uuid4().hex[:12],
@@ -4237,7 +4238,7 @@ async def save_entry(req: SaveRequest, user: dict = Depends(get_current_user)):
             req.explanation,
             f"来源: {req.source_doc} · {today}",
         ])
-        return {"record": record, "sheet_synced": synced, "duplicate": False}
+        return {"record": record, "sheet_synced": synced, "sheet_sync_on": should_sync, "duplicate": False}
 
 
 @app.get("/api/vocab")
@@ -4348,6 +4349,14 @@ async def edit_sentence_note(item_id: str, req: SentenceNoteEditRequest, user: d
         raise HTTPException(400, "Sentence can't be empty")
     await db_update_sentence_note_fields(item_id, **fields)
     return {"record": await db_get_sentence_note(item_id)}
+
+
+# 安卓安装包单独放在 downloads/，不放 frontend/：那个目录会整份打进 iOS/Android App 里。
+@app.api_route("/download/contextia.apk", methods=["GET", "HEAD"], include_in_schema=False)
+async def download_android_apk():
+    if not ANDROID_APK_PATH.exists():
+        raise HTTPException(404, "The Android app isn't available right now")
+    return FileResponse(ANDROID_APK_PATH, media_type="application/vnd.android.package-archive", filename="Contextia.apk")
 
 
 app.mount("/", StaticFiles(directory=str(FRONTEND_DIR), html=True), name="frontend")

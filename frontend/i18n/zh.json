@@ -58,6 +58,7 @@
     "sans": "无衬线",
     "serif": "衬线",
     "paperStyle": "论文版式",
+    "lookupPopup": "划词弹框",
     "wordGloss": "词义标注",
     "immersion": "沉浸模式",
     "immersionRatio": "替换比例"

@@ -12,4 +12,6 @@ TOOLS="$ANDROID_HOME/build-tools/36.0.0"
 "$TOOLS/zipalign" -f -p 4 "$OUT/app-release-unsigned.apk" "$OUT/contextia.apk"
 "$TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-pass env:KEYSTORE_PASSWORD "$OUT/contextia.apk"
 "$TOOLS/apksigner" verify --print-certs "$OUT/contextia.apk"
-echo "OK: $OUT/contextia.apk"
+# 网站首页的下载按钮(/download/contextia.apk)用的就是这份，提交并部署后生效
+mkdir -p ../downloads && cp "$OUT/contextia.apk" ../downloads/contextia.apk
+echo "OK: downloads/contextia.apk"

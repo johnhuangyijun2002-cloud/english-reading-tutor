@@ -11,6 +11,7 @@ RUN pip install --no-cache-dir -r backend/requirements.txt
 
 COPY backend/ backend/
 COPY frontend/ frontend/
+COPY downloads/ downloads/
 
 WORKDIR /app/backend
 # --proxy-headers 让 uvicorn 信任 Railway 边缘代理转发的 X-Forwarded-Proto，
