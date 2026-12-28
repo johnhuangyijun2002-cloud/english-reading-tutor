@@ -3507,6 +3507,40 @@ body.paperStyle.showGloss .known-word ruby {
 
 /* ---------- 划词/划句浮动工具条 ---------- */
 
+/* 划词弹框：外框负责位置和背景，里面是一张 .annotation 卡片(去掉自己的边框阴影) */
+#lookupPopup {
+  position: absolute;
+  z-index: 1000;
+  width: min(300px, calc(100vw - 24px));
+  max-height: 50vh;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+}
+
+#lookupPopup.hidden {
+  display: none;
+}
+
+#lookupPopup .annotation {
+  margin: 0;
+  border: none;
+  background: none;
+  box-shadow: none;
+  animation: none;
+}
+
+#lookupPopup .ann-type {
+  display: none;
+}
+
+#lookupPopup .ann-explanation {
+  font-size: 14px;
+  opacity: 1;
+}
+
 #selectionToolbar {
   position: absolute;
   z-index: 1000;

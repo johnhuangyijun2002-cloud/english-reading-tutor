@@ -68,6 +68,13 @@
             </div>
           </div>
           <div class="settingsRow">
+            <span class="settingsLabel" data-i18n="readerSettings.lookupPopup">Instant lookup</span>
+            <div class="settingsOptions" data-setting="lookupPopup">
+              <button data-value="off" data-i18n="common.off">Off</button>
+              <button data-value="on" data-i18n="common.on">On</button>
+            </div>
+          </div>
+          <div class="settingsRow">
             <span class="settingsLabel" data-i18n="readerSettings.wordGloss">Word meanings</span>
             <div class="settingsOptions" data-setting="wordGloss">
               <button data-value="off" data-i18n="common.off">Off</button>
@@ -869,6 +876,7 @@
   </div>
 
   <div id="wordPopup" class="hidden"></div>
+  <div id="lookupPopup" class="hidden"></div>
 
   <div id="readAloudBar" class="hidden">
     <button type="button" id="btnReadAloudPlayPause" data-i18n-title="readAloud.pause" title="Pause"></button>

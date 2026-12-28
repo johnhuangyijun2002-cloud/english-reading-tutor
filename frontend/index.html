@@ -21,6 +21,8 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 <link rel="manifest" href="/site.webmanifest" />
 <meta name="theme-color" content="#0071e3" />
+<!-- iPhone/iPad 的 Safari 会在页面顶部显示系统自带的"在 App Store 打开"横条 -->
+<meta name="apple-itunes-app" content="app-id=6801417907" />
 <link rel="stylesheet" href="style.css" />
 <script>document.documentElement.classList.add("js");</script>
 <style>
@@ -350,6 +352,20 @@
 
   .landingClosing .btn-lg {
     position: relative;
+  }
+
+  .landingDownloads {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+    margin-top: 22px;
+  }
+
+  .landingHero .landingDownloadNote {
+    margin: 10px auto 26px;
+    font-size: 12.5px;
+    color: var(--text-secondary);
   }
 
   /* ---------- Footer ---------- */
@@ -780,6 +796,11 @@
           <a class="btn btn-primary btn-lg" href="/app.html">Get Started</a>
           <a class="landingSignInLink" href="/app.html">Already have an account? Sign in</a>
         </div>
+        <div class="landingDownloads" id="download">
+          <a class="btn btn-ghost" href="https://apps.apple.com/app/id6801417907" target="_blank" rel="noopener">iPhone &amp; iPad: App Store</a>
+          <a class="btn btn-ghost" href="/download/contextia.apk" download>Android: download APK</a>
+        </div>
+        <p class="landingDownloadNote">Android 7.0 or later, about 5 MB. It isn't on Google Play yet, so your phone will ask you to allow the install.</p>
         <p class="landingLangNote">Interface available in English, 中文, and 한국어. Currently supports learning English, Japanese, Korean, French, Spanish, and German — more languages coming.</p>
       </div>
     </section>

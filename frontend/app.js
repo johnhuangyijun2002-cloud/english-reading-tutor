@@ -87,6 +87,11 @@ async function saveTextFileForUser(filename, text, mime) {
   return false;
 }
 
+function savedToFilesMessage(filename) {
+  const isAndroid = window.Capacitor.getPlatform() === "android";
+  return t(isAndroid ? "common.savedToFilesAndroid" : "common.savedToFiles", { name: filename });
+}
+
 async function offlineCacheRead(key) {
   if (!isNativeApp()) return null;
   try {
@@ -1587,7 +1592,7 @@ viewer.addEventListener("scroll", updatePaperPosition);
 // ---------- 字号 / 版式 / 字体设置 ----------
 
 const READER_SETTINGS_KEY = "readerSettings";
-const READER_SETTINGS_DEFAULTS = { fontSize: "17", maxWidth: "700", fontFamily: "sans", wordGloss: "on", paperStyle: "off" };
+const READER_SETTINGS_DEFAULTS = { fontSize: "17", maxWidth: "700", fontFamily: "sans", wordGloss: "on", paperStyle: "off", lookupPopup: "on" };
 const FONT_FAMILY_VALUES = {
   sans: `-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", "PingFang SC", "Microsoft YaHei", sans-serif`,
   serif: `"New York", Georgia, "Songti SC", serif`,
@@ -3023,6 +3028,15 @@ function showSelectionToolbarForCurrentSelection() {
 
   const range = selection.getRangeAt(0);
   const rect = range.getBoundingClientRect();
+  if (pendingSelectionMode === "word" && readerSettings.lookupPopup !== "off") {
+    selectionToolbar.classList.add("hidden");
+    // 划在已存生词上时，点击事件会弹出那个词的卡片，这里不用再弹
+    const markOf = (node) => (node.nodeType === 3 ? node.parentElement : node).closest(".known-word, .immersion-word");
+    const mark = markOf(range.startContainer);
+    if (!mark || mark !== markOf(range.endContainer)) showLookupPopup(text, pendingSelectionContext, rect);
+    return;
+  }
+  hideLookupPopup();
   btnAnalyze.innerHTML =
     pendingSelectionMode === "word"
       ? iconHTML("bookmark") + t("toolbar.saveWord")
@@ -3042,7 +3056,7 @@ function showSelectionToolbarForCurrentSelection() {
 }
 
 document.addEventListener("mouseup", (e) => {
-  if (selectionToolbar.contains(e.target)) return;
+  if (selectionToolbar.contains(e.target) || lookupPopup.contains(e.target)) return;
   showSelectionToolbarForCurrentSelection();
 });
 
@@ -3060,6 +3074,86 @@ document.addEventListener("selectionchange", () => {
 btnPronounce.addEventListener("click", (e) => {
   e.stopPropagation();
   speakText(pendingSelectionText, currentDocLearningLanguage);
+});
+
+// ---------- 划词弹框：划中一个词，解析直接显示在词下面，鼠标移开就消失 ----------
+// 内容就是一张平时放在右侧栏里的解析卡片(buildAnnotationElement)，保存/重试/发音都是同一套逻辑。
+// 查过的词有缓存(见 analyzeText)，再划一次不扣次数；已存的生词直接用存过的释义，不调 AI。
+
+const lookupPopup = document.getElementById("lookupPopup");
+// 停留一小会儿才真正请求 AI：划完马上移开、双击接着三击选整段、手指还在拖选区时，不白扣一次额度
+const LOOKUP_DELAY_MS = isCoarsePointerDevice ? 500 : 350;
+const LOOKUP_LEAVE_MS = 220;
+const LOOKUP_LEAVE_MARGIN = 20;
+let lookupAnchorRect = null;
+let lookupRequestTimer = null;
+let lookupLeaveTimer = null;
+
+function hideLookupPopup() {
+  clearTimeout(lookupRequestTimer);
+  clearTimeout(lookupLeaveTimer);
+  lookupLeaveTimer = null;
+  lookupPopup.classList.add("hidden");
+}
+
+function placeLookupPopup() {
+  clampPopupPosition(lookupPopup, lookupAnchorRect, { gapBelow: 6, gapAbove: isCoarsePointerDevice ? 52 : 8 });
+}
+
+function showLookupPopup(selectedText, context, rect) {
+  // 划词经常带上旁边的标点("cash,")，查和存都只要词本身
+  const word = selectedText.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
+  hideLookupPopup();
+  if (!word) return;
+
+  hideWordPopup();
+  lookupAnchorRect = rect;
+  const el = buildAnnotationElement(word, "word", context);
+  lookupPopup.replaceChildren(el);
+  lookupPopup.classList.remove("hidden");
+
+  const saved = knownWordsMap.get(word.toLowerCase());
+  if (saved) {
+    updateAnnotationEntry(el, saved);
+    const saveBtn = el.querySelector(".ann-save");
+    saveBtn.textContent = t("annotation.saved");
+    saveBtn.disabled = true;
+    el.querySelector(".ann-actions").classList.remove("hidden");
+  } else {
+    lookupRequestTimer = setTimeout(async () => {
+      await runAnalyze(el, word, "word", context);
+      if (lookupPopup.contains(el)) placeLookupPopup(); // 内容变高了，重新摆一下
+    }, LOOKUP_DELAY_MS);
+  }
+  placeLookupPopup();
+}
+
+// 鼠标离开"词 + 弹框"这块区域一小会儿就收起；中途移回来就不收
+document.addEventListener("mousemove", (e) => {
+  if (isCoarsePointerDevice || lookupPopup.classList.contains("hidden")) return;
+  const near = [lookupAnchorRect, lookupPopup.getBoundingClientRect()].some(
+    (r) =>
+      e.clientX >= r.left - LOOKUP_LEAVE_MARGIN &&
+      e.clientX <= r.right + LOOKUP_LEAVE_MARGIN &&
+      e.clientY >= r.top - LOOKUP_LEAVE_MARGIN &&
+      e.clientY <= r.bottom + LOOKUP_LEAVE_MARGIN
+  );
+  // 第一次用 AI 的同意框盖在上面时不算"移开"
+  if (near || !aiConsentOverlay.classList.contains("hidden")) {
+    clearTimeout(lookupLeaveTimer);
+    lookupLeaveTimer = null;
+  } else if (!lookupLeaveTimer) {
+    lookupLeaveTimer = setTimeout(hideLookupPopup, LOOKUP_LEAVE_MS);
+  }
+});
+
+// 触屏没有"移开"，点别处收起；滚动、Esc 两边都收起
+document.addEventListener("pointerdown", (e) => {
+  if (!lookupPopup.contains(e.target) && !aiConsentOverlay.contains(e.target)) hideLookupPopup();
+});
+viewer.addEventListener("scroll", hideLookupPopup);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") hideLookupPopup();
 });
 
 const SENTENCE_ABBREVIATIONS = new Set([
@@ -3168,6 +3262,27 @@ btnAnalyze.addEventListener("click", () => {
   runAnalyze(entryEl, text, mode, context);
 });
 
+// 同一个词/句在同一句语境里只请求一次，本次打开期间都记着——弹框移开再划回来不会重复扣额度
+const analyzeCache = new Map();
+
+function analyzeText(text, mode, context) {
+  const key = JSON.stringify([currentDocLearningLanguage, mode, text, context]);
+  if (!analyzeCache.has(key)) {
+    const request = (async () => {
+      const res = await apiFetch("/api/analyze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, context, mode, learning_language: currentDocLearningLanguage }),
+      });
+      if (!res.ok) throw new Error(await apiErrorText(res));
+      return res.json();
+    })();
+    request.catch(() => analyzeCache.delete(key)); // 失败的不留，重试要真的重新请求
+    analyzeCache.set(key, request);
+  }
+  return analyzeCache.get(key);
+}
+
 async function runAnalyze(entryEl, text, mode, context) {
   const explEl = entryEl.querySelector(".ann-explanation");
   const actionsEl = entryEl.querySelector(".ann-actions");
@@ -3179,14 +3294,7 @@ async function runAnalyze(entryEl, text, mode, context) {
   retryEl.classList.add("hidden");
 
   try {
-    const res = await apiFetch("/api/analyze", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text, context, mode, learning_language: currentDocLearningLanguage }),
-    });
-    if (!res.ok) throw new Error(await apiErrorText(res));
-    const data = await res.json();
-    updateAnnotationEntry(entryEl, data);
+    updateAnnotationEntry(entryEl, await analyzeText(text, mode, context));
     actionsEl.classList.remove("hidden");
     loadUsage();
   } catch (err) {
@@ -3196,8 +3304,8 @@ async function runAnalyze(entryEl, text, mode, context) {
   }
 }
 
-function addAnnotationEntry(text, mode, context) {
-  clearHistoryEmptyState();
+// 一张解析卡片，右侧栏和划词弹框共用
+function buildAnnotationElement(text, mode, context) {
   const el = document.createElement("div");
   el.className = "annotation";
   el.dataset.mode = mode;
@@ -3230,6 +3338,12 @@ function addAnnotationEntry(text, mode, context) {
       speakText(text, currentDocLearningLanguage);
     });
   }
+  return el;
+}
+
+function addAnnotationEntry(text, mode, context) {
+  clearHistoryEmptyState();
+  const el = buildAnnotationElement(text, mode, context);
   annotationList.prepend(el);
   // 论文版式下右侧栏默认收起，有新的解析结果时要展开，不然用户看不到
   document.body.classList.add("paperSidebarOpen");
@@ -3960,7 +4074,7 @@ btnSearchExport.addEventListener("click", () => {
   const filename = `contextia-vocab-export-${new Date().toISOString().slice(0, 10)}.csv`;
   saveTextFileForUser(filename, "\ufeff" + csv, "text/csv;charset=utf-8;")
     .then((native) => {
-      if (native) alert(t("common.savedToFiles", { name: filename }));
+      if (native) alert(savedToFilesMessage(filename));
     })
     .catch((err) => alert(t("account.exportFailed", { message: err.message })));
 });
@@ -4082,12 +4196,18 @@ async function saveAnnotation(el, text) {
     }
 
     saveBtn.textContent = t("annotation.saved");
-    statusEl.innerHTML = iconHTML(data.sheet_synced ? "check-circle" : "alert-triangle");
-    statusEl.append(data.sheet_synced ? t("annotation.syncOk") : t("annotation.syncFail"));
+    // 没开 Google 表格同步的人(绝大多数用户)不提这件事，以前会一直看到"同步失败"
+    if (data.sheet_sync_on) {
+      statusEl.innerHTML = iconHTML(data.sheet_synced ? "check-circle" : "alert-triangle");
+      statusEl.append(data.sheet_synced ? t("annotation.syncOk") : t("annotation.syncFail"));
+    }
 
     if (el.dataset.mode === "word") {
       await loadKnownWords();
       renderTextDocument(currentDocContent, currentDocName, currentDocSourceUrl, true);
+      // 弹框里存的词右侧栏还没有，补上；栏里有还没存的解析时不刷新，免得把它们冲掉
+      const hasUnsaved = [...annotationList.querySelectorAll(".ann-save")].some((btn) => !btn.disabled);
+      if (lookupPopup.contains(el) && !hasUnsaved) await renderHistoryForDoc(currentDocName);
     }
   } catch (err) {
     saveBtn.disabled = false;
@@ -4632,7 +4752,7 @@ btnExportData.addEventListener("click", async () => {
     const data = await res.json();
     const filename = `${(settingsDataCache && settingsDataCache.name) || "my"}-data-export.json`.replace(/[\\/:*?"<>|]/g, "_");
     const native = await saveTextFileForUser(filename, JSON.stringify(data, null, 2), "application/json");
-    accountDataStatus.textContent = native ? t("common.savedToFiles", { name: filename }) : t("account.exported");
+    accountDataStatus.textContent = native ? savedToFilesMessage(filename) : t("account.exported");
   } catch (err) {
     accountDataStatus.textContent = t("account.exportFailed", { message: err.message });
   } finally {

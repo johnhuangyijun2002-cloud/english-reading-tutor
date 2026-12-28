@@ -14,7 +14,8 @@
     "off": "끄기",
     "on": "켜기",
     "skip": "건너뛰기",
-    "savedToFiles": "{name}(으)로 저장했어요. 파일 앱 › 나의 iPhone/iPad › Contextia에서 확인할 수 있어요"
+    "savedToFiles": "{name}(으)로 저장했어요. 파일 앱 › 나의 iPhone/iPad › Contextia에서 확인할 수 있어요",
+    "savedToFilesAndroid": "{name}(으)로 저장했어요. 휴대폰의 Documents 폴더에서 볼 수 있어요"
   },
   "topbar": {
     "addArticle": "글 추가",
@@ -57,6 +58,7 @@
     "sans": "고딕체",
     "serif": "명조체",
     "paperStyle": "논문 서식",
+    "lookupPopup": "단어 바로 풀이",
     "wordGloss": "단어 뜻 표시",
     "immersion": "몰입 모드",
     "immersionRatio": "단어 교체 비율"
