@@ -509,6 +509,13 @@
     "title": "이해도 퀴즈",
     "regenerate": "다른 문제",
     "loading": "이 글로 문제를 만드는 중…",
-    "failedPrefix": "문제를 만들지 못했어요: {message}"
+    "failedPrefix": "문제를 만들지 못했어요: {message}",
+    "styleIelts": "IELTS 유형",
+    "styleBasic": "간단 퀴즈",
+    "loadingIelts": "IELTS 유형으로 문제를 만드는 중이에요. 최대 1분 정도 걸려요…",
+    "elapsed": "소요 시간 {time}",
+    "score": "{total}문제 중 {score}개 정답, 소요 시간 {time}",
+    "answer": "정답: {answer}",
+    "submit": "제출하기"
   }
 }

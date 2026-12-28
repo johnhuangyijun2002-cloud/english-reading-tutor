@@ -509,6 +509,13 @@
     "title": "Comprehension Quiz",
     "regenerate": "New questions",
     "loading": "Generating questions from this article…",
-    "failedPrefix": "Couldn't generate the quiz: {message}"
+    "failedPrefix": "Couldn't generate the quiz: {message}",
+    "styleIelts": "IELTS style",
+    "styleBasic": "Quick check",
+    "loadingIelts": "Writing IELTS-style questions, this can take up to a minute…",
+    "elapsed": "Time {time}",
+    "score": "{score} / {total} correct, time {time}",
+    "answer": "Answer: {answer}",
+    "submit": "Submit answers"
   }
 }

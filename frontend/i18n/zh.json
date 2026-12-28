@@ -509,6 +509,13 @@
     "title": "阅读理解小测",
     "regenerate": "换一批",
     "loading": "正在根据这篇文章出题…",
-    "failedPrefix": "出题失败：{message}"
+    "failedPrefix": "出题失败：{message}",
+    "styleIelts": "雅思题型",
+    "styleBasic": "普通选择题",
+    "loadingIelts": "正在按雅思题型出题，大约需要半分钟到一分钟…",
+    "elapsed": "用时 {time}",
+    "score": "答对 {score} / {total}，用时 {time}",
+    "answer": "正确答案：{answer}",
+    "submit": "交卷"
   }
 }

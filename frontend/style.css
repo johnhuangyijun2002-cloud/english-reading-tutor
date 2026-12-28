@@ -1529,6 +1529,113 @@ body {
   }
 }
 
+.quizStyleTabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-md);
+  background: var(--accent-tint);
+}
+
+.quizStyleTabs.hidden {
+  display: none;
+}
+
+.quizStyleTab {
+  flex: 1;
+  padding: 8px 12px;
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  font: inherit;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.quizStyleTab-active {
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+}
+
+#quizBody {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.quizStatus {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.quizGroup p {
+  margin: 4px 0 0;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.quizOptions-inline {
+  flex-direction: row;
+  flex-wrap: wrap;
+}
+
+.quizOption-selected {
+  border-color: var(--accent);
+  background: var(--accent-tint);
+}
+
+.quizInput {
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font: inherit;
+  font-size: 16px; /* 小于 16px 时 iOS 点进输入框会自动放大页面 */
+  color: var(--text);
+}
+
+.quizInput.quizOption-correct {
+  border-color: #34c759;
+  background: rgba(52, 199, 89, 0.14);
+}
+
+.quizInput.quizOption-wrong {
+  border-color: #ff3b30;
+  background: rgba(255, 59, 48, 0.12);
+}
+
+.quizExplanation p,
+.quizExplanation blockquote {
+  margin: 4px 0 0;
+}
+
+.quizExplanation blockquote {
+  padding-left: 10px;
+  border-left: 2px solid var(--border);
+  font-style: italic;
+}
+
+/* 雅思题要边看原文边做：宽屏上面板靠右停靠，左边的文章照常可以滚动和划词 */
+@media (min-width: 1000px) {
+  #quizPanelOverlay.quizOverlay-ielts {
+    justify-content: flex-end;
+    padding-right: 20px;
+    background: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    pointer-events: none;
+  }
+
+  .quizOverlay-ielts #quizPanel {
+    width: min(440px, 40vw);
+    max-height: 90vh;
+    background: var(--surface);
+    pointer-events: auto;
+  }
+}
+
 /* ---------- 站长专属统计页面 ---------- */
 
 #adminStatsPanelOverlay {
